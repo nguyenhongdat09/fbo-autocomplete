@@ -16,6 +16,10 @@ class GroupFileIndexService {
         this.ttlMs = Number(c.ttlMs || GroupQuickFilterKinds.INDEX_TTL_MS);
         this.outputChannelName = c.outputChannelName || GroupQuickFilterKinds.OUTPUT_CHANNEL_NAME;
         this.onSearchResult = typeof c.onSearchResult === "function" ? c.onSearchResult : null;
+        /** @type {null|((root:string)=>Promise<void>|void)} */
+        this.onBeforeSearch = null;
+        /** @type {null|(()=>void)} */
+        this.onAfterSearch = null;
         this.warmupConcurrency = Math.max(1, Number(c.warmupConcurrency || GroupQuickFilterKinds.WARMUP_CONCURRENCY));
         this.scanner = new GroupFileScanner();
         this.store = new GroupFileLevelStore(c.storageRoot);
@@ -60,7 +64,34 @@ class GroupFileIndexService {
      * @param {string} groupRoot
      * @param {string} keyword
      */
-    async search(groupRoot, keyword) {
+    async search(groupRoot, keyword, options) {
+        const is_background = !!(options && options.background);
+        if (!is_background && this.onBeforeSearch) {
+            try {
+                await this.onBeforeSearch(String(groupRoot || ""));
+            } catch {
+                // hook lỗi không được chặn search
+            }
+        }
+        try {
+            return await this._searchInternal(groupRoot, keyword);
+        } finally {
+            if (!is_background && this.onAfterSearch) {
+                try {
+                    this.onAfterSearch();
+                } catch {
+                    // ignore
+                }
+            }
+        }
+    }
+
+    /** Giải phóng index trong RAM (LevelDB giữ nguyên) — lần search sau nạp lại từ LevelDB. */
+    dropMemory() {
+        this.mem.clear();
+    }
+
+    async _searchInternal(groupRoot, keyword) {
         const root = String(groupRoot || "");
         const is_unc = this._isUncPath(root);
         let force_scan = false;

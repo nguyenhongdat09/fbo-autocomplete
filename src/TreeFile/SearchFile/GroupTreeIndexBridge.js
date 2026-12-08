@@ -47,6 +47,14 @@ class GroupTreeIndexBridge {
         this._lastSearchByRoot.delete(String(groupRoot || ""));
     }
 
+    clearAllSearchMemory() {
+        this._lastSearchByRoot.clear();
+        for (const t of this._refreshTimers.values()) {
+            clearTimeout(t);
+        }
+        this._refreshTimers.clear();
+    }
+
     /**
      * @param {string} groupRoot
      * @param {string[]} absPaths
@@ -110,7 +118,7 @@ class GroupTreeIndexBridge {
         const indexService = this.getIndexService();
         if (!last || !indexService) return;
         try {
-            const result = await indexService.search(root, last.keyword);
+            const result = await indexService.search(root, last.keyword, { background: true });
             result.groupLabel = last.groupLabel;
             this.publishSearchResult(result, { reveal: false });
         } catch {

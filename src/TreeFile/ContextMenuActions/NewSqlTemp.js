@@ -40,7 +40,8 @@ async function newSqlTemp(group) {
                 group_label: raw_label,
                 db_type: db_type,
                 server: (conn && conn.server) || "",
-                database: (conn && conn.database) || ""
+                database: (conn && conn.database) || "",
+                project_path: (group.resourceUri && group.resourceUri.fsPath) || ""
             });
         } catch (e) { /* không chặn tạo file */ }
 

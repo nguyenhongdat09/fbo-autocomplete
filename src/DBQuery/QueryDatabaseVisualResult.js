@@ -4,8 +4,10 @@
 const vscode = require("vscode");
 const sql = require("mssql");
 const DBStatusBarManager = require("./dbBar");
+const SqlObjectLinkProvider = require("./SqlObjectLinkProvider");
 const QueryResultPanel = require("./QueryResultPanel");
 const { sqlDiagnostics } = require("./QueryDatabase");
+const { autoDeleteStructIfAltered } = require("../TreeFile/ContextMenuActions/DeleteStruct");
 
 /** Khớp media/js/config.js performance.maxRows */
 const MAX_ROWS_PER_RESULT_SET = 20000;
@@ -15,6 +17,47 @@ const GO_LINE_REGEX = /^\s*GO\s*$/im;
 
 const SQL_CONNECTION_TIMEOUT_MS = 120000;
 const SQL_REQUEST_TIMEOUT_MS = 0;
+
+/** Mã info hệ thống của SQL Server không mang nội dung người dùng cần xem (5701: Changed database context, 5703: Changed language setting). */
+const TRIVIAL_SQL_INFO_NUMBERS = new Set([5701, 5703]);
+const TRIVIAL_SQL_INFO_REGEX = /^(Changed database context to\b|Changed language setting to\b)/i;
+
+/**
+ * Kiểm tra message kiểu print có phải chỉ là info ngữ cảnh mặc định của SQL Server hay không.
+ * @param {{type?: string, message?: string, sqlNumber?: number}} item
+ * @returns {boolean}
+ */
+function isTrivialInfoMessage(item) {
+    if (!item) return true;
+    if (typeof item.sqlNumber === "number" && TRIVIAL_SQL_INFO_NUMBERS.has(item.sqlNumber)) {
+        return true;
+    }
+    const text = String(item.message || "").trim();
+    if (!text) return true;
+    return TRIVIAL_SQL_INFO_REGEX.test(text);
+}
+
+/**
+ * Trả về true khi chạy SQL thành công nhưng không có bảng kết quả (resultSets),
+ * không có lỗi và không có thông điệp người dùng cần xem (PRINT, warning, rows affected...)
+ * — ví dụ các lệnh DDL như CREATE/ALTER PROC, ALTER TABLE, USE DB...
+ * @param {object[]} resultSets
+ * @param {{type?: string, message?: string, sqlNumber?: number}[]} messages
+ * @param {boolean} hasError
+ * @returns {boolean}
+ */
+function shouldSkipQueryResultsPanel(resultSets, messages, hasError) {
+    if (hasError) return false;
+    if (Array.isArray(resultSets) && resultSets.length > 0) return false;
+    if (!Array.isArray(messages) || messages.length === 0) return true;
+    return messages.every((item) => {
+        if (!item) return true;
+        if (item.type === "print") {
+            return isTrivialInfoMessage(item);
+        }
+        return false;
+    });
+}
 
 /**
  * @param {string} sqlText
@@ -421,7 +464,11 @@ async function runOneBatchVisual(pool, query, batchIndex, batchStartLine, result
         const request = new sql.Request(pool);
         request.on("info", (info) => {
             if (info && info.message) {
-                messages.push({ type: "print", message: String(info.message) });
+                const msg = { type: "print", message: String(info.message) };
+                if (typeof info.number === "number") {
+                    msg.sqlNumber = info.number;
+                }
+                messages.push(msg);
             }
         });
         const result = await request.query(query);
@@ -573,7 +620,7 @@ async function executeSqlVisual(script, connInfo, lineOffset) {
 
     let pool;
     try {
-        pool = await sql.connect(config);
+        pool = await new sql.ConnectionPool(config).connect();
     } catch (err) {
         return {
             resultSets: [],
@@ -647,6 +694,22 @@ async function runCurrentSqlFileVisual(context) {
     }
 
     const dbStatus = DBStatusBarManager.current;
+    if (dbStatus && (!dbStatus.dbInfoSelected || !dbStatus.dbInfoSelected.connection) && lower.endsWith(".sql")) {
+        const source_info = SqlObjectLinkProvider.getSourceInfo(context, fsPath);
+        if (source_info && source_info.group_label && typeof dbStatus.ensureGroupLoaded === "function") {
+            const loaded = await dbStatus.ensureGroupLoaded(source_info.group_label, source_info.project_path);
+            if (loaded) {
+                const label = `${source_info.group_label} (${source_info.db_type === "sys" ? "Sys" : "App"})`;
+                if (dbStatus.selectedDB === label && typeof dbStatus.updateDbInfoSelected === "function") {
+                    dbStatus.updateDbInfoSelected();
+                } else if (typeof dbStatus.tryAutoUpdateText === "function") {
+                    dbStatus.tryAutoUpdateText(label);
+                } else if (typeof dbStatus.updateText === "function") {
+                    dbStatus.updateText(label);
+                }
+            }
+        }
+    }
     if (!dbStatus || !dbStatus.dbInfoSelected || !dbStatus.dbInfoSelected.connection) {
         vscode.window.showErrorMessage("Chưa chọn database hoặc không lấy được thông tin kết nối từ status bar.");
         return;
@@ -670,16 +733,32 @@ async function runCurrentSqlFileVisual(context) {
                     lineOffsetForBatches
                 );
 
-                const payload = {
-                    resultSets,
-                    messages,
-                    hasError,
-                    executionTime: Date.now() - t0,
-                    database: dbStatus.dbInfoSelected.connection.database || "",
-                };
+                const executionTime = Date.now() - t0;
+                const database = dbStatus.dbInfoSelected.connection.database || "";
 
-                const panel = QueryResultPanel.getShared(context);
-                panel.show(payload);
+                if (shouldSkipQueryResultsPanel(resultSets, messages, hasError)) {
+                    const detail = [database, `${executionTime}ms`].filter(Boolean).join(" — ");
+                    vscode.window.showInformationMessage(
+                        detail ? `Run SQL thành công (${detail})` : "Run SQL thành công"
+                    );
+                } else {
+                    const payload = {
+                        resultSets,
+                        messages,
+                        hasError,
+                        executionTime,
+                        database,
+                    };
+
+                    const panel = QueryResultPanel.getShared(context);
+                    panel.show(payload);
+                }
+
+                try {
+                    await autoDeleteStructIfAltered(sqlText, doc);
+                } catch (auto_delete_err) {
+                    console.error("[FBO runSqlFile visual] autoDeleteStruct error:", auto_delete_err);
+                }
 
                 if (hasError) {
                     const diagnostics = [];
@@ -717,4 +796,5 @@ async function runCurrentSqlFileVisual(context) {
 module.exports = {
     runCurrentSqlFileVisual,
     executeSqlVisual,
+    shouldSkipQueryResultsPanel,
 };

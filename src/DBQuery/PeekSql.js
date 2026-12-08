@@ -198,7 +198,7 @@ class PeekSql {
 
         let pool;
         try {
-            pool = await sql.connect(config);
+            pool = await new sql.ConnectionPool(config).connect();
         } catch (err) {
             const errObj = /** @type {any} */ (err);
             vscode.window.showErrorMessage("Lỗi kết nối DB: " + (errObj && errObj.message));

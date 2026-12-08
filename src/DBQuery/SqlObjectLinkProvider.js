@@ -48,7 +48,7 @@ const _manifestCache = new Map(); // manifestPath -> { mtimeMs, data }
 /**
  * Fallback đọc nguồn từ manifest cạnh file .sql (fastbusiness-mcp ghi).
  * @param {string} filePath
- * @returns {{object_name: string, group_label: string, db_type: string, server: string, database: string, created_at: string} | null}
+ * @returns {{object_name: string, group_label: string, db_type: string, server: string, database: string, project_path?: string, created_at: string} | null}
  */
 function readManifestSource(filePath) {
     try {
@@ -141,7 +141,7 @@ class SqlObjectLinkProvider {
         }
         this._poolKey = key;
 
-        this._poolPromise = sql.connect({
+        this._poolPromise = new sql.ConnectionPool({
             user: conn.user,
             password: conn.password,
             server: conn.server,
@@ -152,7 +152,7 @@ class SqlObjectLinkProvider {
                 enableArithAbort: true,
                 trustServerCertificate: true
             }
-        }).then((pool) => {
+        }).connect().then((pool) => {
             this._pool = pool;
             this._poolPromise = null;
             return pool;
@@ -422,7 +422,8 @@ class SqlObjectLinkProvider {
             group_label: info.groupLabel,
             db_type: info.dbType || "",
             server: (info.connection && info.connection.server) || "",
-            database: (info.connection && info.connection.database) || ""
+            database: (info.connection && info.connection.database) || "",
+            project_path: (dbStatus.groupItems && dbStatus.groupItems.get(info.groupLabel)?.resourceUri?.fsPath) || ""
         });
     }
 
@@ -432,7 +433,7 @@ class SqlObjectLinkProvider {
      * file tạo bởi ai cũng đọc được, user mở trực tiếp check được).
      * @param {vscode.ExtensionContext | null | undefined} context
      * @param {string} filePath
-     * @param {{object_name?: string, group_label: string, db_type?: string, server?: string, database?: string}} source
+     * @param {{object_name?: string, group_label: string, db_type?: string, server?: string, database?: string, project_path?: string}} source
      */
     static async recordSource(context, filePath, source) {
         if (!filePath || !source || !source.group_label) return;
@@ -443,6 +444,7 @@ class SqlObjectLinkProvider {
             db_type: source.db_type || "app",
             server: source.server || "",
             database: source.database || "",
+            project_path: source.project_path || "",
             created_at: new Date().toISOString()
         };
 
@@ -473,7 +475,7 @@ class SqlObjectLinkProvider {
      * Tra nguồn gốc của 1 file .sql temp (null nếu không có).
      * @param {vscode.ExtensionContext} context
      * @param {string} filePath
-     * @returns {{object_name: string, group_label: string, db_type: string, server: string, database: string, created_at: string} | null}
+     * @returns {{object_name: string, group_label: string, db_type: string, server: string, database: string, project_path?: string, created_at: string} | null}
      */
     static getSourceInfo(context, filePath) {
         if (!filePath) return null;
@@ -512,22 +514,40 @@ class SqlObjectLinkProvider {
             }
 
             const label = `${info.group_label} (${info.db_type === "sys" ? "Sys" : "App"})`;
-            if (dbStatus.selectedDB === label) {
+            if (dbStatus.selectedDB === label && dbStatus.dbInfoSelected && dbStatus.dbInfoSelected.connection) {
                 console.log(`[FBO sqlTemp] ${doc.fileName}: DB hiện tại đã là '${label}' → không cần đổi`);
                 return;
             }
-            // Label không có trong dbOptions (project chưa load) → bỏ qua để không phá DB hiện tại
-            if (Array.isArray(dbStatus.dbOptions) && dbStatus.dbOptions.length > 0 && !dbStatus.dbOptions.includes(label)) {
-                console.log(`[FBO sqlTemp] ${doc.fileName}: '${label}' không có trong dbOptions → bỏ qua`);
+            // Project chưa có file nào trong tree → nạp DB của group từ Web.config đã nhớ (hoặc hỏi user)
+            const apply_switch = () => {
+                if (dbStatus.selectedDB === label && typeof dbStatus.updateDbInfoSelected === "function") {
+                    dbStatus.updateDbInfoSelected();
+                } else if (typeof dbStatus.tryAutoUpdateText === "function") {
+                    const switched = dbStatus.tryAutoUpdateText(label);
+                    if (!switched) console.log(`[FBO sqlTemp] ${doc.fileName}: DB đang pin → không switch sang '${label}'`);
+                } else if (typeof dbStatus.updateText === "function") {
+                    dbStatus.updateText(label);
+                }
+            };
+            const has_conn = dbStatus.listAnalystWebConfig && dbStatus.listAnalystWebConfig.has(info.group_label);
+            if ((!has_conn || (Array.isArray(dbStatus.dbOptions) && !dbStatus.dbOptions.includes(label)))
+                && typeof dbStatus.ensureGroupLoaded === "function") {
+                if (dbStatus.isPinned) return;
+                dbStatus.ensureGroupLoaded(info.group_label, info.project_path)
+                    .then((loaded) => {
+                        if (!loaded) {
+                            console.log(`[FBO sqlTemp] ${doc.fileName}: không nạp được '${info.group_label}' → giữ DB hiện tại`);
+                            return;
+                        }
+                        // Chỉ đổi nếu tab này vẫn đang active
+                        const active = vscode.window.activeTextEditor;
+                        if (active && active.document.uri.fsPath === doc.uri.fsPath) apply_switch();
+                    })
+                    .catch((err) => console.error("[FBO sqlTemp] ensureGroupLoaded error:", err && err.message));
                 return;
             }
 
-            if (typeof dbStatus.tryAutoUpdateText === "function") {
-                const switched = dbStatus.tryAutoUpdateText(label);
-                if (!switched) console.log(`[FBO sqlTemp] ${doc.fileName}: DB đang pin → không switch sang '${label}'`);
-            } else if (typeof dbStatus.updateText === "function") {
-                dbStatus.updateText(label);
-            }
+            apply_switch();
         } catch (err) {
             const errObj = /** @type {any} */ (err);
             console.error("[FBO sqlObjectLink] handleActiveEditorChange error:", errObj && errObj.message);

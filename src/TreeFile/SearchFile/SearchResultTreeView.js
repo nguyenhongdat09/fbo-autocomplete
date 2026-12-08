@@ -71,6 +71,18 @@ class SearchResultTreeView {
         }
     }
 
+    /** Xóa kết quả search đang hiển thị (idle timeout). */
+    clear() {
+        this.rootItems = [];
+        this.childrenMap.clear();
+        this._activeGroupRoot = null;
+        this.refreshEvent.fire();
+        if (this.treeView) {
+            this.treeView.badge = undefined;
+            this.treeView.description = undefined;
+        }
+    }
+
     showPanel() {
         try {
             void vscode.commands.executeCommand(SEARCH_RESULT_CONTAINER_CMD);

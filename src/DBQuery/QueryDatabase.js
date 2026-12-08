@@ -4,6 +4,7 @@
 const vscode = require("vscode");
 const sql = require("mssql");
 const DBStatusBarManager = require("./dbBar");
+const { autoDeleteStructIfAltered } = require("../TreeFile/ContextMenuActions/DeleteStruct");
 
 // Output channel và diagnostics cho việc chạy file .sql
 const outputChannel = vscode.window.createOutputChannel("FBO SQL");
@@ -131,7 +132,7 @@ async function executeSqlMessageOnly(script, connInfo, lineOffset) {
 
     let pool;
     try {
-        pool = await sql.connect(config);
+        pool = await new sql.ConnectionPool(config).connect();
     } catch (err) {
         return {
             messages: ["Connection error: " + (err && err.message)],
@@ -226,6 +227,12 @@ async function runCurrentSqlFile() {
                 outputChannel.appendLine("(No messages)");
             }
             outputChannel.show(true);
+
+            try {
+                await autoDeleteStructIfAltered(sqlText, doc);
+            } catch (auto_delete_err) {
+                console.error("[FBO runSqlFile] autoDeleteStruct error:", auto_delete_err);
+            }
 
             // Nếu có lỗi thì chỉ đưa message LỖI vào Problems (bỏ qua "(N rows affected)", "Line N" trung gian)
             if (hasError) {

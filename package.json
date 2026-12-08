@@ -71,6 +71,10 @@
           "group": "navigation@2"
         },
         {
+          "command": "fbo-autocomplete.formatSql",
+          "group": "navigation@2_5"
+        },
+        {
           "command": "fbo-autocomplete.removeBlankRows",
           "group": "navigation@3"
         },
@@ -122,6 +126,11 @@
         {
           "command": "fbo-autocomplete.runSqlFile",
           "when": "resourceExtname == .sql || resourceExtname == .xml",
+          "group": "navigation"
+        },
+        {
+          "command": "fbo-autocomplete.formatSql",
+          "when": "resourceExtname == .sql",
           "group": "navigation"
         },
         {
@@ -328,6 +337,49 @@
           "default": false,
           "description": "Bật hoặc tắt highlight cú pháp FastBusiness XML."
         },
+        "fbo-autocomplete.formatSql": {
+          "type": "object",
+          "default": {
+            "enabled": true,
+            "indent_size": 4,
+            "max_line_length": 120,
+            "keyword_case": "preserve",
+            "format_dynamic_sql": true,
+            "clause_indent": {
+              "dynamic_step": true,
+              "select": 0,
+              "into": 4,
+              "from": 8,
+              "where": 12,
+              "group_by": 12,
+              "having": 12,
+              "order_by": 12,
+              "insert_select_offset": 0,
+              "max_indent": 12
+            },
+            "join": {
+              "first_inline_with_from": true,
+              "align_subsequent": "join_keyword"
+            },
+            "where": {
+              "first_and_inline": true,
+              "align_subsequent_and": "and_keyword",
+              "break_or": false
+            },
+            "select_list": {
+              "mode": "wrap",
+              "max_columns_per_line": 5,
+              "wrap_by_line_length": false,
+              "case_on_own_line": true,
+              "align_continuation": "first_column"
+            },
+            "safety": {
+              "verify_tokens": true,
+              "preserve_comments": true
+            }
+          },
+          "description": "Cấu hình phong cách Format SQL (bậc thang tối đa 3 nấc, căn cột JOIN/AND, cắt cột SELECT)."
+        },
         "fbo-autocomplete.translateMode": {
           "type": "string",
           "enum": [
@@ -400,6 +452,11 @@
           "type": "boolean",
           "default": true,
           "description": "Kiểm tra legacy khi lưu file. Nếu bật, extension sẽ tự động kiểm tra thư mục legacy khi lưu."
+        },
+        "fbo-autocomplete.autoDeleteStructOnAlterTable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Tự động chạy Delete Struct khi F5 thực thi câu lệnh SQL có ALTER TABLE hoặc fsd_addFields / fsd_dropFields / fsd_alterFields (thêm/sửa/xóa cột)."
         },
         "fbo-autocomplete.fixDirTitleCaseOnSave": {
           "type": "boolean",
@@ -549,6 +606,11 @@
           "light": "images/play.svg",
           "dark": "images/play.svg"
         }
+      },
+      {
+        "command": "fbo-autocomplete.formatSql",
+        "title": "Format SQL",
+        "icon": "$(wand)"
       },
       {
         "command": "fbo-autocomplete.removeBlankRows",

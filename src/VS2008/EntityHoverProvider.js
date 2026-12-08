@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const ReadXMLRunner = require("./ReadXMLRunner");
 const entityResolver = require("../ReadXMLByJS/entityResolver");
+const { VKBeautify } = require("../FormatXML/vkXmlBeautify");
   
 class EntityHoverProvider {
 
@@ -20,6 +21,7 @@ class EntityHoverProvider {
         this._reloadEntityBySave = null;
         /** @type {string} Chế độ hover hiện tại ('original' hoặc 'flat') */
         this.hoverMode = 'original';
+        this._xmlBeautifier = new VKBeautify();
     }
 
     /**
@@ -171,30 +173,21 @@ class EntityHoverProvider {
         }
     }
 
-     formatXml(xml) {
+    formatXml(xml) {
         if (!xml) return "";
-        const PADDING = ' '.repeat(2); // Indent size
-        const reg = /(>)(<)(\/*)/g;
-        let pad = 0;
-    
-        // Thêm xuống dòng giữa các thẻ XML
-        const formatted = xml.replace(reg, '$1\r\n$2$3');
-    
-        return formatted.split(/\r?\n/).map((node) => {
-            let indent = 0;
-            if (node.match(/.+<\/\w[^>]*>$/)) {
-                indent = 0;
-            } else if (node.match(/^<\/\w/) && pad > 0) {
-                pad -= 1;
-            } else if (node.match(/^<\w[^>]*[^\/]>.*$/)) {
-                indent = 1;
-            } else {
-                indent = 0;
-            }
-    
-            pad += indent;
-            return PADDING.repeat(Math.max(0, pad - indent)) + node;
-        }).join('\r\n');
+        const cleaned = String(xml).replace(/^\uFEFF/, "");
+        const trimmed = cleaned.trim();
+        if (!trimmed) return "";
+
+        const looksLikeXml =
+            /<\/[a-zA-Z_][\w:.-]*\s*>|<[a-zA-Z_][\w:.-]*(?:\s[^<>]*)?\/>|<!--|<!\[CDATA\[|<\?/.test(trimmed) ||
+            /^<[a-zA-Z_][\w:.-]*(?:\s[^<>]*)?>/.test(trimmed);
+
+        if (!looksLikeXml) {
+            return cleaned.replace(/^(?:\r?\n)+|(?:\r?\n)+$/g, "");
+        }
+
+        return this._xmlBeautifier.xml(cleaned, 2);
     }
      
     appendHoverActionLinks(markdownContent) {

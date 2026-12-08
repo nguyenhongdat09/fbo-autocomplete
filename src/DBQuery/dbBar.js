@@ -2,6 +2,9 @@ const vscode = require("vscode");
 const path = require("path");
 const fs = require("fs");
 const AnalystWebConfig = require("./analystWebConfig");
+// globalState: { "<group_label>": "<root project>" }
+const GROUP_ROOTS_KEY = "fbo.dbStatusBar.groupRoots";
+
 class DBStatusBarManager {
     // Singleton hiện tại (được gán trong constructor)
     static current = null;
@@ -18,6 +21,8 @@ class DBStatusBarManager {
         this.groupItems = new Map();
         // Lưu snapshot gần nhất của groupItems để tránh reload 2 lần liên tục
         this.groupItems_old = new Map();
+        // Group nạp thêm từ file .sql temp: label -> root project
+        this.extraGroups = new Map();
         // Lưu AnalystWebConfig theo group label
         this.listAnalystWebConfig = new Map();
         // Thông tin DB đang được chọn (group, loại app/sys, connection)
@@ -142,6 +147,15 @@ class DBStatusBarManager {
             await Promise.all(load_tasks);
         }
 
+        // Lưu root từng group để sau này nạp lại được khi chưa mở file nào của group
+        this._rememberGroupRoots();
+        // Giữ các group nạp thêm từ file .sql temp (chưa có file nào trong tree)
+        for (const extra_label of this.extraGroups.keys()) {
+            for (const opt of [`${extra_label} (App)`, `${extra_label} (Sys)`]) {
+                if (!options.includes(opt)) options.push(opt);
+            }
+        }
+
         this.dbOptions = options;
         // Cập nhật snapshot groupItems mới nhất
         this.groupItems_old = new Map(this.groupItems);
@@ -158,6 +172,68 @@ class DBStatusBarManager {
             console.error("[FBO dbBar] stack:", e && e.stack);
             throw e;
         }
+    }
+
+    _rememberGroupRoots() {
+        try {
+            const roots = this.context.globalState.get(GROUP_ROOTS_KEY, {}) || {};
+            let changed = false;
+            this.groupItems.forEach((groupItem) => {
+                const root = groupItem && groupItem.resourceUri && groupItem.resourceUri.fsPath;
+                if (!groupItem || !groupItem.label || !root) return;
+                if (roots[groupItem.label] !== root) {
+                    roots[groupItem.label] = root;
+                    changed = true;
+                }
+            });
+            if (changed) this.context.globalState.update(GROUP_ROOTS_KEY, roots);
+        } catch (e) {
+            console.error("[FBO dbBar] _rememberGroupRoots error:", e && e.message);
+        }
+    }
+
+    /**
+     * Đảm bảo group_label có trong dbOptions + listAnalystWebConfig dù chưa mở file nào của group.
+     * Root project lấy từ groupItems hoặc từ root đã nhớ (globalState); không có thì hỏi user chọn thư mục.
+     * @param {string} group_label
+     * @param {string} [project_path] root project (từ manifest .sql temp)
+     * @returns {Promise<boolean>}
+     */
+    async ensureGroupLoaded(group_label, project_path) {
+        if (this.listAnalystWebConfig.has(group_label)) return true;
+
+        const roots = this.context.globalState.get(GROUP_ROOTS_KEY, {}) || {};
+        // Ưu tiên project_path ghi trong manifest, sau đó tới root đã nhớ
+        let root = (project_path && fs.existsSync(path.join(project_path, "Web.config"))) ? project_path : roots[group_label];
+        if (!root || !fs.existsSync(path.join(root, "Web.config"))) {
+            const answer = await vscode.window.showInformationMessage(
+                `FBO: chưa biết thư mục project '${group_label}'. Chọn thư mục chứa Web.config để dùng DB này.`,
+                "Chọn thư mục"
+            );
+            if (answer !== "Chọn thư mục") return false;
+            const picked = await vscode.window.showOpenDialog({
+                canSelectFolders: true,
+                canSelectFiles: false,
+                canSelectMany: false,
+                openLabel: "Chọn thư mục project"
+            });
+            root = picked && picked[0] && picked[0].fsPath;
+            if (!root || !fs.existsSync(path.join(root, "Web.config"))) {
+                vscode.window.showWarningMessage("FBO: không tìm thấy Web.config trong thư mục đã chọn.");
+                return false;
+            }
+            roots[group_label] = root;
+            await this.context.globalState.update(GROUP_ROOTS_KEY, roots);
+        }
+
+        const analystWebConfig = new AnalystWebConfig();
+        await analystWebConfig.loadConfig(path.join(root, "Web.config"));
+        this.listAnalystWebConfig.set(group_label, analystWebConfig);
+        this.extraGroups.set(group_label, root);
+        for (const opt of [`${group_label} (App)`, `${group_label} (Sys)`]) {
+            if (!this.dbOptions.includes(opt)) this.dbOptions.push(opt);
+        }
+        return true;
     }
 
     /**

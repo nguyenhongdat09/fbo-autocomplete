@@ -21,6 +21,7 @@ const QueryDatabase = require("./DBQuery/QueryDatabase_old");
 const ViewPanelResult = require("./DBQuery/QueryResultPanel");
 const TreeFileProvider = require("./TreeFile/TreeFileProvider");
 const TreeFileProviderOneLevel = require("./TreeFile/TreeFileProviderOneLevel");
+const GroupFileIdleController = require("./TreeFile/SearchFile/GroupFileIdleController");
 const TreeFileProviderDynamic = require("./TreeFile/TreeFileProviderDynamic");
 const { registerDirtyFileDecorations } = require("./TreeFile/DirtyFileDecoration");
 const ContextMenuHandler = require("./TreeFile/ContextMenu");
@@ -36,7 +37,9 @@ const { runCurrentSqlFileVisual } = require("./DBQuery/QueryDatabaseVisualResult
 const PeekSqlClass = require("./DBQuery/PeekSql");
 const SqlObjectLinkProvider = require("./DBQuery/SqlObjectLinkProvider");
 const { registerFormatXml } = require("./FormatXML/registerFormatXml");
+const { registerFormatSql } = require("./FormatSQL/registerFormatSql");
 const { registerDirTitleCase } = require("./DirTitleCase/registerDirTitleCase");
+const { registerSilentOpen } = require("./SilentOpen");
 const ConvertGridToPivotExcel = require("./ConvertToExcel/ConvertGridToPivotExcel");
 const { registerConvertExcelFromUpload } = require("./ConvertExcelFromUpload");
 const SearchResultTreeView = require("./TreeFile/SearchFile/SearchResultTreeView");
@@ -50,6 +53,7 @@ const { removeBlankRows } = require('./Utils/removeBlankRows');
 const formulaHover = require('./ReadXMLByJS/FormulaHover');
 const { registerCategoryHover } = require('./ReadXMLByJS/CategoryHover');
 const { registerDataFormatHover } = require('./ReadXMLByJS/DataFormatHover');
+const { registerGridConfigHover } = require('./ReadXMLByJS/GridConfigHover');
 const EntityWatcherEngine = require('./ReadXMLByJS/EntityWatcherEngine');
 const { registerWorkspaceSymbols } = require('./WorkspaceSymbol');
 const { registerProjectDiff } = require('./ProjectDiff');
@@ -78,6 +82,7 @@ async function activate(context) {
     }
 
     registerFormatXml(context);
+    registerFormatSql(context);
     registerDirTitleCase(context);
     // Đăng ký Query Results view trong Panel (Ctrl+J)
     ViewPanelResult.getShared(context);
@@ -135,7 +140,41 @@ async function activate(context) {
         ? treeDataProvider.getGroupFileIndexService()
         : (treeDataProvider ? treeDataProvider._groupFileIndexService : null);
 
-    const wsSymbols = registerWorkspaceSymbols(context, { getGroupRoots, getIndexService });
+    // Idle 5 phút sau lần search cuối: xóa kết quả, tắt watcher, giải phóng index RAM.
+    // Search lại: nạp lại từ LevelDB + đối chiếu đĩa + bật lại watcher.
+    /** @type {any} */
+    let wsSymbols = null;
+    const idleController = new GroupFileIdleController({
+        onIdle: () => {
+            searchResultView.clear();
+            const bridge = treeDataProvider && treeDataProvider._groupIndexBridge;
+            if (bridge) bridge.clearAllSearchMemory();
+            const fileWatcher = treeDataProvider && treeDataProvider._groupFileWatcherService;
+            if (fileWatcher) fileWatcher.suspend();
+            const idx = getIndexService();
+            if (idx && typeof idx.dropMemory === "function") idx.dropMemory();
+            if (wsSymbols) {
+                wsSymbols.symbolWatcher.suspend();
+                wsSymbols.symbolIndex.drop();
+            }
+        },
+        onWake: async (groupRoot) => {
+            const fileWatcher = treeDataProvider && treeDataProvider._groupFileWatcherService;
+            if (fileWatcher) await fileWatcher.resume(groupRoot);
+        },
+    });
+    context.subscriptions.push({ dispose: () => idleController.dispose() });
+    const indexServiceForIdle = getIndexService();
+    if (indexServiceForIdle) {
+        indexServiceForIdle.onBeforeSearch = (groupRoot) => idleController.beforeSearch(groupRoot);
+        indexServiceForIdle.onAfterSearch = () => idleController.arm();
+    }
+
+    wsSymbols = registerWorkspaceSymbols(context, {
+        getGroupRoots,
+        getIndexService,
+        onActivity: () => idleController.arm(),
+    });
     registerProjectDiff(context, { getGroupRoots, getIndexService });
     registerReferences(context, { getGroupRoots });
     registerRenameRefactor(context, { getGroupRoots });
@@ -161,7 +200,8 @@ async function activate(context) {
         vscode.commands.registerCommand('fbo-autocomplete.groupQuickFilter', runGroupQuickFilter),
         vscode.commands.registerCommand('fbo-autocomplete.refreshFileIndex', async () => {
             if (treeDataProvider && treeDataProvider._groupFileWatcherService) {
-                await treeDataProvider._groupFileWatcherService.reconcileAll();
+                idleController.markAwake();
+                await treeDataProvider._groupFileWatcherService.reconcileAll(true);
             }
         })
     );
@@ -626,6 +666,8 @@ async function activate(context) {
     registerFboSemanticTokens(context);
     registerCategoryHover(context);
     registerDataFormatHover(context);
+    registerGridConfigHover(context);
+    registerSilentOpen(context);
 }
 
 // This method is called when your extension is deactivated

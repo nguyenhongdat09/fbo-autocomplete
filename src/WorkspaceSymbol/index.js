@@ -15,6 +15,7 @@ const { resolveGroupFileSearchStorageRoot } = require("../TreeFile/SearchFile/Gr
  * @param {{
  *   getGroupRoots: () => {name:string, root:string}[],
  *   getIndexService?: () => any,
+ *   onActivity?: () => void,
  * }} deps
  */
 function resolveSymbolStorageRoot(context) {
@@ -65,6 +66,9 @@ function registerWorkspaceSymbols(context, deps) {
     symbolIndex.onRootIndexed = () => {
         const roots = deps.getGroupRoots().map(g => g.root);
         if (roots.length) symbolWatcher.syncRoots(roots);
+        // Đang dùng symbol (Ctrl+T...) sau khi idle: bật lại watcher, và đặt lại đồng hồ idle.
+        if (symbolWatcher.isSuspended()) void symbolWatcher.resume();
+        if (typeof deps.onActivity === "function") deps.onActivity();
     };
 
     context.subscriptions.push(
@@ -110,7 +114,7 @@ function registerWorkspaceSymbols(context, deps) {
         { dispose: () => { symbolWatcher.dispose(); void store.close(); } }
     );
 
-    return { symbolIndex, provider };
+    return { symbolIndex, provider, symbolWatcher };
 }
 
 module.exports = { registerWorkspaceSymbols };
