@@ -106,6 +106,7 @@ class GroupFileIndexService {
         const matcher = new GroupFileQueryMatcher(q);
         let filesRel = idx.filesRel;
         filesRel = filesRel.filter((rel) => matcher.matches(rel));
+        filesRel = GroupFileQueryMatcher.filterDuplicateDotF(filesRel);
         return {
             groupRoot: root,
             keyword: q,

@@ -647,6 +647,125 @@ function parseSelectAt(tokens, selectIdx, breakOr = false) {
     return [block, endIdx + 1];
 }
 
+function splitProcParams(tokens, startIdx, endIdx) {
+    if (startIdx > endIdx) return null;
+    const items = [];
+    let depth = 0;
+    let curStart = startIdx;
+    for (let idx = startIdx; idx <= endIdx; idx++) {
+        const u = tokens[idx].upper;
+        if (u === "(") depth++;
+        else if (u === ")") depth = Math.max(0, depth - 1);
+        else if (depth === 0 && u === ",") {
+            if (idx <= curStart || !tokens[curStart].text.startsWith("@")) return null;
+            items.push({ span: { startIdx: curStart, endIdx: idx - 1 }, commaIdx: idx });
+            curStart = idx + 1;
+        }
+    }
+    if (curStart > endIdx || !tokens[curStart].text.startsWith("@")) return null;
+    items.push({ span: { startIdx: curStart, endIdx }, commaIdx: null });
+    return items;
+}
+
+function parseProcParamsBlock(tokens, startIdx) {
+    const n = tokens.length;
+    let j = startIdx + 1;
+    if (
+        tokens[startIdx].upper === "CREATE" &&
+        j + 1 < n &&
+        tokens[j].upper === "OR" &&
+        tokens[j + 1].upper === "ALTER"
+    ) {
+        j += 2;
+    }
+    if (j >= n || (tokens[j].upper !== "PROC" && tokens[j].upper !== "PROCEDURE" && tokens[j].upper !== "FUNCTION")) {
+        return [null, startIdx + 1];
+    }
+
+    const isFunc = tokens[j].upper === "FUNCTION";
+    j++;
+
+    const headerStops = new Set(["AS", "WITH", "FOR", "RETURNS", "GO"]);
+    while (j < n) {
+        const u = tokens[j].upper;
+        if (u === "(" || tokens[j].text.startsWith("@")) break;
+        if (headerStops.has(u)) return [null, j + 1];
+        if (u === ";" && !(j + 1 < n && /^\d+$/.test(tokens[j + 1].text))) return [null, j + 1];
+        j++;
+    }
+
+    if (j >= n) return [null, n];
+
+    const afterParamKws = new Set(["AS", "RETURNS", "WITH", "FOR"]);
+    if (tokens[j].upper === "(") {
+        const openIdx = j;
+        let depth = 1;
+        let k = j + 1;
+        while (k < n && depth > 0) {
+            if (tokens[k].upper === "(") depth++;
+            else if (tokens[k].upper === ")") {
+                depth--;
+                if (depth === 0) break;
+            }
+            k++;
+        }
+        if (k >= n || k <= openIdx + 1) return [null, k < n ? k + 1 : n];
+        const items = splitProcParams(tokens, openIdx + 1, k - 1);
+        if (!items) return [null, k + 1];
+        const asKwIdx = k + 1 < n && afterParamKws.has(tokens[k + 1].upper) ? k + 1 : null;
+        return [
+            {
+                kind: "proc_params",
+                headerKwIdx: startIdx,
+                startIdx: openIdx,
+                endIdx: k,
+                params: items,
+                openParenIdx: openIdx,
+                closeParenIdx: k,
+                asKwIdx,
+            },
+            k + 1,
+        ];
+    }
+
+    if (isFunc || !tokens[j].text.startsWith("@")) return [null, j + 1];
+
+    const paramsStart = j;
+    const unparenStops = new Set(["AS", "WITH", "FOR", ";", "GO"]);
+    let depth = 0;
+    let k = j;
+    while (k < n) {
+        const u = tokens[k].upper;
+        if (u === "(") depth++;
+        else if (u === ")") {
+            if (depth === 0) break;
+            depth--;
+        } else if (depth === 0 && unparenStops.has(u)) {
+            break;
+        }
+        k++;
+    }
+
+    const paramsEnd = k - 1;
+    if (paramsEnd < paramsStart) return [null, k];
+    const items = splitProcParams(tokens, paramsStart, paramsEnd);
+    if (!items) return [null, k];
+    const asKwIdx = k < n && (tokens[k].upper === "AS" || tokens[k].upper === "WITH" || tokens[k].upper === "FOR") ? k : null;
+    return [
+        {
+            kind: "proc_params",
+            headerKwIdx: startIdx,
+            startIdx: paramsStart,
+            endIdx: paramsEnd,
+            params: items,
+            openParenIdx: null,
+            closeParenIdx: null,
+            asKwIdx,
+        },
+        k,
+    ];
+}
+
 function parseStatementBlocks(tokens, breakOr = false) {
     const n = tokens.length;
     const blocks = [];
@@ -654,6 +773,12 @@ function parseStatementBlocks(tokens, breakOr = false) {
 
     while (i < n) {
         const u = tokens[i].upper;
+        if (u === "CREATE" || u === "ALTER") {
+            const [procBlk, nextI] = parseProcParamsBlock(tokens, i);
+            if (procBlk) blocks.push(procBlk);
+            i = nextI;
+            continue;
+        }
         if (u === "INSERT") {
             const insBlk = parseInsertCols(tokens, i);
             if (insBlk) {

@@ -9,6 +9,7 @@ const DEFAULT_SQL_FORMAT_CONFIG = {
     max_line_length: 120,
     keyword_case: "preserve", // "preserve" | "upper" | "lower"
     format_dynamic_sql: true,
+    format_proc_params: true,
     clause_indent: {
         dynamic_step: true,
         select: 0,
@@ -73,6 +74,8 @@ function normalizeSqlFormatConfig(raw) {
         keyword_case: asEnum(src.keyword_case, ["preserve", "upper", "lower"], d.keyword_case),
         format_dynamic_sql:
             src.format_dynamic_sql !== undefined ? Boolean(src.format_dynamic_sql) : d.format_dynamic_sql,
+        format_proc_params:
+            src.format_proc_params !== undefined ? Boolean(src.format_proc_params) : d.format_proc_params,
         clause_indent: {
             dynamic_step:
                 ci.dynamic_step !== undefined ? Boolean(ci.dynamic_step) : d.clause_indent.dynamic_step,

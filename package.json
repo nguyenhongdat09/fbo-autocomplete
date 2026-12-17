@@ -345,6 +345,7 @@
             "max_line_length": 120,
             "keyword_case": "preserve",
             "format_dynamic_sql": true,
+            "format_proc_params": true,
             "clause_indent": {
               "dynamic_step": true,
               "select": 0,

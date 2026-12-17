@@ -532,6 +532,110 @@ function formatInsertColsBlock(block, source, tokens, allTokens, cfg) {
     return [tokens[block.openParenIdx].start, tokens[block.closeParenIdx].stop + 1, repl];
 }
 
+function commentsInRange(allTokens, charStart, charEnd) {
+    const out = [];
+    for (const t of allTokens) {
+        if (t.stop < charStart) continue;
+        if (t.start >= charEnd) break;
+        if (t.isComment) out.push(t);
+    }
+    return out;
+}
+
+function formatProcParamsBlock(block, source, tokens, allTokens, cfg) {
+    if (!cfg.format_proc_params || !block.params || block.params.length === 0) return null;
+
+    const headerIndent = lineIndentOfPos(source, tokens[block.headerKwIdx].start);
+    const paramIndent = " ".repeat(headerIndent + cfg.indent_size);
+
+    // Case 1: Parenthesized parameter list — FUNCTION (...) or PROC (...)
+    if (block.openParenIdx !== null && block.closeParenIdx !== null) {
+        const openTok = tokens[block.openParenIdx];
+        const closeTok = tokens[block.closeParenIdx];
+        if (openTok.line === closeTok.line) {
+            if (commentsInRange(allTokens, openTok.start, closeTok.stop + 1).length > 0) return null;
+            const parts = block.params.map((item) => sliceSpan(source, tokens, allTokens, item.span));
+            return [openTok.start, closeTok.stop + 1, `(${parts.join(", ")})`];
+        }
+
+        const lines = [];
+        const leadCmts = commentsInRange(allTokens, openTok.stop + 1, tokens[block.params[0].span.startIdx].start);
+        let openLine = "(";
+        const leadNext = [];
+        for (const c of leadCmts) {
+            if (c.line === openTok.line) openLine += " " + c.text;
+            else leadNext.push(c);
+        }
+        lines.push(openLine);
+        for (const c of leadNext) lines.push(`${paramIndent}${c.text}`);
+
+        for (let idx = 0; idx < block.params.length; idx++) {
+            const item = block.params[idx];
+            const pText = sliceSpan(source, tokens, allTokens, item.span);
+            const comma = item.commaIdx !== null ? "," : "";
+            const anchorTok = item.commaIdx !== null ? tokens[item.commaIdx] : tokens[item.span.endIdx];
+            const nextStart =
+                idx + 1 < block.params.length ? tokens[block.params[idx + 1].span.startIdx].start : closeTok.start;
+            const gapCmts = commentsInRange(allTokens, anchorTok.stop + 1, nextStart);
+            const sameLine = gapCmts.filter((c) => c.line === anchorTok.line);
+            const nextLines = gapCmts.filter((c) => c.line > anchorTok.line);
+            let line = `${paramIndent}${pText}${comma}`;
+            if (sameLine.length > 0) line += " " + sameLine.map((c) => c.text).join(" ");
+            lines.push(line);
+            for (const c of nextLines) lines.push(`${paramIndent}${c.text}`);
+        }
+
+        lines.push(`${" ".repeat(headerIndent)})`);
+        return [openTok.start, closeTok.stop + 1, lines.join("\n")];
+    }
+
+    // Case 2: Unparenthesized parameter list — PROC[EDURE]
+    const firstTok = tokens[block.params[0].span.startIdx];
+    const lastTok = tokens[block.params[block.params.length - 1].span.endIdx];
+    const headerTok = tokens[block.headerKwIdx];
+
+    if (
+        block.params.length === 1 &&
+        headerTok.line === firstTok.line &&
+        block.asKwIdx !== null &&
+        tokens[block.asKwIdx].line === lastTok.line
+    ) {
+        const repl = sliceSpan(source, tokens, allTokens, block.params[0].span);
+        return [firstTok.start, lastTok.stop + 1, repl];
+    }
+
+    const lines = [];
+    for (let idx = 0; idx < block.params.length; idx++) {
+        const item = block.params[idx];
+        const pText = sliceSpan(source, tokens, allTokens, item.span);
+        const comma = item.commaIdx !== null ? "," : "";
+        let line = `${paramIndent}${pText}${comma}`;
+        if (idx + 1 < block.params.length) {
+            const anchorTok = item.commaIdx !== null ? tokens[item.commaIdx] : tokens[item.span.endIdx];
+            const nextStart = tokens[block.params[idx + 1].span.startIdx].start;
+            const gapCmts = commentsInRange(allTokens, anchorTok.stop + 1, nextStart);
+            const sameLine = gapCmts.filter((c) => c.line === anchorTok.line);
+            const nextLines = gapCmts.filter((c) => c.line > anchorTok.line);
+            if (sameLine.length > 0) line += " " + sameLine.map((c) => c.text).join(" ");
+            lines.push(line);
+            for (const c of nextLines) lines.push(`${paramIndent}${c.text}`);
+        } else {
+            lines.push(line);
+        }
+    }
+
+    const formatted = lines.join("\n");
+    const lineStart = source.lastIndexOf("\n", firstTok.start - 1) + 1;
+    if (source.slice(lineStart, firstTok.start).trim() === "") {
+        return [lineStart, lastTok.stop + 1, formatted];
+    }
+    let wsStart = firstTok.start;
+    while (wsStart > lineStart && (source[wsStart - 1] === " " || source[wsStart - 1] === "\t")) {
+        wsStart--;
+    }
+    return [wsStart, lastTok.stop + 1, "\n" + formatted];
+}
+
 function formatBlock(block, source, tokens, allTokens, cfg) {
     const kwCase = cfg.keyword_case;
     const ci = cfg.clause_indent;
@@ -693,6 +797,7 @@ function formatSql(sql, rawConfig) {
         else if (blk.kind === "update") edit = formatUpdateBlock(blk, work, cToks, allToks, cfg);
         else if (blk.kind === "delete") edit = formatDeleteBlock(blk, work, cToks, allToks, cfg);
         else if (blk.kind === "insert_cols") edit = formatInsertColsBlock(blk, work, cToks, allToks, cfg);
+        else if (blk.kind === "proc_params") edit = formatProcParamsBlock(blk, work, cToks, allToks, cfg);
         if (!edit) continue;
         const [cStart, cEnd, repl] = edit;
         if (cfg.safety.preserve_comments) {
