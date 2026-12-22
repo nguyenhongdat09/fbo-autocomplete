@@ -1,0 +1,1645 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FBO Update Package — Webview Mockup</title>
+<style>
+  :root {
+    --shell-bg: #111214;
+    --titlebar: #16171A;
+    --sidebar: #16171A;
+    --editor: #1C1D21;
+    --panel: #16171A;
+    --input-bg: #202227;
+    --elevated: #22252B;
+    --hover: rgba(255, 255, 255, 0.045);
+    --tinted-active: rgba(59, 130, 246, 0.14);
+    --border: rgba(255, 255, 255, 0.07);
+    --border-strong: rgba(255, 255, 255, 0.13);
+    --text: #D1D5DB;
+    --text-bright: #F9FAFB;
+    --text-muted: #8B92A0;
+    --text-dim: #5C6370;
+    --accent: #3B82F6;
+    --accent-hover: #4F8FF7;
+    --accent-soft: #60A5FA;
+    --emerald: #10B981;
+    --amber: #F59E0B;
+    --red: #EF4444;
+    --shadow: 0 18px 50px rgba(0, 0, 0, 0.62);
+    --tactile: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    --font-ui: "Inter", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  }
+  [data-theme="light"] {
+    --shell-bg: #ECEEF2;
+    --titlebar: #F6F7F9;
+    --sidebar: #F6F7F9;
+    --editor: #FFFFFF;
+    --panel: #F6F7F9;
+    --input-bg: #FFFFFF;
+    --elevated: #F1F3F5;
+    --hover: rgba(0, 0, 0, 0.04);
+    --tinted-active: rgba(37, 99, 235, 0.10);
+    --border: rgba(0, 0, 0, 0.08);
+    --border-strong: rgba(0, 0, 0, 0.15);
+    --text: #374151;
+    --text-bright: #111827;
+    --text-muted: #6B7280;
+    --text-dim: #9CA3AF;
+    --accent: #2563EB;
+    --accent-hover: #1D4ED8;
+    --accent-soft: #2563EB;
+    --emerald: #059669;
+    --amber: #D97706;
+    --red: #DC2626;
+    --shadow: 0 14px 36px rgba(0, 0, 0, 0.14);
+    --tactile: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; overflow: hidden; background: var(--shell-bg); color: var(--text);
+    font-family: var(--font-ui); font-size: 13px; -webkit-font-smoothing: antialiased;
+  }
+  svg.ico { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+  svg.ico-xs { width: 12px; height: 12px; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.22); }
+  [data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.14); }
+
+  /* Shell */
+  .app { display: flex; flex-direction: column; height: 100vh; padding: 6px; gap: 6px; background: var(--shell-bg); }
+
+  /* Top Bar (Compact VS Code Webview Header) */
+  .topbar {
+    height: 40px; min-height: 40px; padding: 0 12px;
+    background: var(--titlebar); border: 1px solid var(--border); border-radius: 9px;
+    display: flex; align-items: center; gap: 10px; user-select: none;
+  }
+  .proj-pill {
+    display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px;
+    border-radius: 6px; background: var(--tinted-active); border: 1px solid rgba(59, 130, 246, 0.3);
+    color: var(--accent-soft); font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+  }
+  .db-pill {
+    display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px;
+    border-radius: 6px; background: var(--elevated); border: 1px solid var(--border);
+    color: var(--text-muted); font-family: var(--font-mono); font-size: 11px;
+  }
+  .dot-ok { width: 6px; height: 6px; border-radius: 50%; background: var(--emerald); flex-shrink: 0; }
+  .dot-active { width: 6px; height: 6px; border-radius: 50%; background: var(--emerald); display: inline-block; margin-left: 2px; }
+  .user-pill {
+    display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px;
+    border-radius: 6px; background: var(--elevated); border: 1px solid var(--border-strong);
+    color: var(--text); font-family: var(--font-mono); font-size: 11px; cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .user-pill:hover { border-color: var(--accent); color: var(--text-bright); }
+  .user-pill.filtered { border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.10); color: #34D399; }
+  [data-theme="light"] .user-pill.filtered { color: #059669; }
+
+  .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+
+  /* Buttons & Inputs */
+  .btn {
+    height: 27px; padding: 0 11px; border-radius: 6px; border: 1px solid var(--border-strong);
+    background: var(--elevated); color: var(--text-bright); font-size: 12px; font-weight: 500;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.12s;
+    font-family: var(--font-ui); white-space: nowrap;
+  }
+  .btn:hover { background: var(--hover); border-color: rgba(255, 255, 255, 0.22); }
+  [data-theme="light"] .btn:hover { border-color: rgba(0, 0, 0, 0.25); }
+  .btn-primary {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+    box-shadow: var(--tactile);
+  }
+  .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+  .btn-ghost:hover { background: var(--hover); color: var(--text-bright); border-color: transparent; }
+  .btn-sm { height: 24px; padding: 0 8px; font-size: 11.5px; }
+  .btn-icon {
+    width: 28px; height: 28px; border-radius: 6px; border: 1px solid transparent; background: transparent;
+    color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .btn-icon:hover { background: var(--hover); color: var(--text-bright); }
+  .btn-icon.active { color: var(--accent-soft); background: var(--tinted-active); border-color: rgba(59, 130, 246, 0.28); }
+
+  .input {
+    width: 100%; height: 28px; padding: 0 9px; border-radius: 6px;
+    border: 1px solid var(--border-strong); background: var(--input-bg); color: var(--text-bright);
+    font-family: var(--font-ui); font-size: 12.5px; outline: none; transition: border-color 0.12s;
+  }
+  .input:focus { border-color: var(--accent); }
+  .input-mono { font-family: var(--font-mono); font-size: 12px; }
+
+  /* Chips */
+  .chip {
+    padding: 2px 8px; border-radius: 5px; font-size: 11px; font-weight: 500;
+    border: 1px solid var(--border-strong); background: var(--input-bg); color: var(--text-muted);
+    cursor: pointer; user-select: none; transition: all 0.1s;
+  }
+  .chip:hover { color: var(--text-bright); }
+  .chip.active { background: var(--tinted-active); border-color: var(--accent); color: var(--accent-soft); }
+  .chip-row { display: none; flex-wrap: wrap; gap: 4px; }
+  .chip-row.open { display: flex; }
+
+  /* Main Workspace */
+  .workspace { flex: 1; display: flex; gap: 6px; min-height: 0; overflow: hidden; }
+
+  /* Left Collapsible Panel: UpdateFiles\{MA_DA} (Filtered by User) */
+  .history-panel {
+    width: 280px; min-width: 280px; background: var(--sidebar);
+    border: 1px solid var(--border); border-radius: 9px;
+    display: flex; flex-direction: column; overflow: hidden;
+    transition: width 0.16s ease, min-width 0.16s ease, opacity 0.12s ease, margin 0.16s ease;
+  }
+  .history-panel.collapsed { width: 0; min-width: 0; opacity: 0; border-width: 0; margin-right: -6px; pointer-events: none; }
+  .panel-head {
+    padding: 10px 12px; border-bottom: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .pane-title-row { display: flex; align-items: center; gap: 6px; }
+  .pane-title { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; color: var(--text-muted); text-transform: uppercase; }
+  .pane-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pane-scroll { flex: 1; overflow-y: auto; padding: 6px; }
+
+  .upd-item {
+    display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 6px;
+    cursor: pointer; user-select: none; margin-bottom: 2px; transition: background 0.1s;
+    border: 1px solid transparent;
+  }
+  .upd-item:hover { background: var(--hover); }
+  .upd-item.active { background: var(--tinted-active); border-color: rgba(59, 130, 246, 0.3); color: var(--text-bright); }
+  .upd-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .upd-item-yc { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--text-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .upd-item-meta { font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); display: flex; align-items: center; gap: 5px; overflow: hidden; white-space: nowrap; }
+  .upd-item-meta .meta-user { color: var(--text-muted); font-weight: 500; margin-left: auto; flex-shrink: 0; }
+  .upd-item-act {
+    opacity: 0; border: 1px solid var(--border-strong); background: var(--elevated);
+    color: var(--text-muted); border-radius: 4px; width: 22px; height: 22px;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+  }
+  .upd-item:hover .upd-item-act { opacity: 1; }
+  .upd-item-act:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* Center + Right Surface: 2 separated rounded panels with 6px breathing gap */
+  .main-surface {
+    flex: 1; min-width: 0; display: grid; grid-template-columns: 44% 56%;
+    gap: 6px; min-height: 0;
+  }
+  .update-left {
+    background: var(--sidebar); border: 1px solid var(--border); border-radius: 9px;
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  }
+  .update-right {
+    background: var(--editor); border: 1px solid var(--border); border-radius: 9px;
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  }
+
+  /* Collapsible Section Headers (WEB FILES / SQL APP / SQL SYS) — Flat Clean IDE Style */
+  .sec-head {
+    display: flex; align-items: center; gap: 6px; padding: 6px 6px 5px; margin-bottom: 4px;
+    border-bottom: 1px solid var(--border); cursor: pointer; user-select: none;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--text-bright); text-transform: uppercase;
+    transition: background 0.1s;
+  }
+  .sec-head:hover { background: var(--hover); border-radius: 4px 4px 0 0; }
+  .sec-head .chev { width: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); transition: transform 0.12s; }
+  .sec-head.open .chev { transform: rotate(90deg); }
+  .sec-head .sec-count {
+    margin-left: auto; font-family: var(--font-mono); font-size: 11px; font-weight: 500;
+    color: var(--text-muted); font-variant-numeric: tabular-nums;
+  }
+
+  /* Source Path Override Bar (for local/custom folder updates) */
+  .source-path-bar {
+    display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 7px;
+    border-radius: 6px; background: var(--input-bg); border: 1px solid var(--border);
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .source-path-bar:focus-within { border-color: var(--accent); }
+  .source-path-bar.custom { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.07); }
+  .source-path-bar svg { color: var(--text-dim); flex-shrink: 0; }
+  .source-path-bar.custom svg { color: var(--amber); }
+  .source-path-bar input {
+    flex: 1; min-width: 0; border: none; background: transparent; color: var(--text-muted);
+    outline: none; font-family: var(--font-mono); font-size: 11px;
+  }
+  .source-path-bar input:focus, .source-path-bar.custom input { color: var(--text-bright); }
+  .source-path-reset {
+    display: none; border: none; background: transparent; color: var(--amber);
+    cursor: pointer; font-size: 11px; padding: 0 3px; border-radius: 4px; flex-shrink: 0;
+  }
+  .source-path-bar.custom .source-path-reset { display: inline-flex; }
+  .source-path-reset:hover { background: var(--hover); }
+
+  /* Tree View with vertical indent guide & 2px active rail */
+  .tree-node {
+    position: relative; height: 27px; display: flex; align-items: center; gap: 6px; padding: 0 8px;
+    border-radius: 6px; cursor: pointer; color: var(--text); font-size: 12.5px; user-select: none;
+    transition: background 0.1s, color 0.1s;
+  }
+  .tree-node:hover { background: var(--hover); }
+  .tree-node.is-parent { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+  .tree-node.selected { background: rgba(255, 255, 255, 0.065); color: var(--text-bright); }
+  [data-theme="light"] .tree-node.selected { background: rgba(0, 0, 0, 0.06); }
+  .tree-node .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tree-node .meta { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+  .tree-node .chev { width: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-dim); transition: transform 0.12s; }
+  .tree-node.open .chev { transform: rotate(90deg); }
+
+  .tree-children {
+    margin-left: 14px; padding-left: 10px;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  [data-theme="light"] .tree-children { border-left-color: rgba(0, 0, 0, 0.10); }
+  .tree-children > .tree-node.selected::before {
+    content: ""; position: absolute; left: -11px; top: 50%; transform: translateY(-50%);
+    width: 2px; height: 16px; border-radius: 99px; background: var(--accent);
+  }
+
+  .quick-stage {
+    margin-left: auto; opacity: 0; width: 20px; height: 20px; border-radius: 4px;
+    border: 1px solid var(--border-strong); background: var(--elevated); color: var(--text-bright);
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0;
+  }
+  .tree-node:hover .quick-stage { opacity: 1; }
+  .quick-stage:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .push-bar { padding: 8px 10px; display: flex; gap: 6px; align-items: center; background: var(--sidebar); border-top: 1px solid var(--border); }
+  .push-bar .btn-primary { flex: 1; justify-content: center; }
+
+  /* Semantic Badges */
+  .badge {
+    font-size: 9.5px; font-weight: 700; padding: 1.5px 6px; border-radius: 4px;
+    font-family: var(--font-mono); flex-shrink: 0; letter-spacing: 0.02em;
+  }
+  .b-xml { background: rgba(245, 158, 11, 0.15); color: #FBBF24; }
+  .b-xlsx { background: rgba(16, 185, 129, 0.15); color: #34D399; }
+  .b-proc { background: rgba(168, 85, 247, 0.17); color: #C084FC; }
+  .b-f { background: rgba(56, 189, 248, 0.15); color: #38BDF8; }
+  .b-func, .b-view, .b-trg { background: rgba(99, 102, 241, 0.17); color: #818CF8; }
+  .b-upd { background: rgba(59, 130, 246, 0.16); color: #60A5FA; }
+  .b-dir { background: rgba(245, 158, 11, 0.14); color: #FBBF24; }
+  .b-data { background: rgba(20, 184, 166, 0.16); color: #2DD4BF; }
+  [data-theme="light"] .b-xml { color: #B45309; }
+  [data-theme="light"] .b-xlsx { color: #047857; }
+  [data-theme="light"] .b-proc { color: #7E22CE; }
+  [data-theme="light"] .b-f { color: #0369A1; }
+  [data-theme="light"] .b-upd { color: #1D4ED8; }
+  [data-theme="light"] .b-dir { color: #B45309; }
+  [data-theme="light"] .b-data { color: #0F766E; }
+
+  /* Compact Table Data Script Bar (MyCodingStudio style) */
+  .bar-field {
+    flex: 1; display: flex; align-items: center; gap: 8px; height: 29px; padding: 0 10px;
+    border-radius: 6px; background: var(--input-bg); border: 1px solid var(--border-strong);
+    transition: border-color 0.12s;
+  }
+  .bar-field:focus-within { border-color: var(--accent); }
+  .bar-field .kw { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: #C084FC; flex-shrink: 0; user-select: none; }
+  [data-theme="light"] .bar-field .kw { color: #7C3AED; }
+  .bar-field input, .bar-field textarea {
+    flex: 1; min-width: 0; border: none; background: transparent; color: var(--text-bright);
+    outline: none; font-family: var(--font-mono); font-size: 12px;
+  }
+  .bar-field.multiline {
+    height: auto; align-items: flex-start; padding: 7px 10px;
+  }
+  .bar-field.multiline .kw { line-height: 1.5; }
+  .bar-field.multiline textarea {
+    min-height: 68px; line-height: 1.5; resize: vertical;
+  }
+  .mini-grid-wrap {
+    max-height: 190px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--editor);
+  }
+  .seg-tabs {
+    display: inline-flex; padding: 2px; border-radius: 6px;
+    background: var(--input-bg); border: 1px solid var(--border);
+  }
+  .seg-tab {
+    height: 22px; padding: 0 9px; border: none; border-radius: 4px; background: transparent;
+    color: var(--text-muted); font-size: 11.5px; font-weight: 500; cursor: pointer; font-family: var(--font-ui);
+    transition: all 0.1s;
+  }
+  .seg-tab:hover { color: var(--text-bright); }
+  .seg-tab.active { background: var(--elevated); color: var(--text-bright); box-shadow: 0 1px 2px rgba(0,0,0,0.25); }
+  .ddl-preview {
+    flex: 1; min-height: 0; padding: 9px 11px; border-radius: 6px; background: var(--editor); border: 1px solid var(--border);
+    font-family: var(--font-mono); font-size: 11.5px; line-height: 1.55; color: var(--text);
+    white-space: pre-wrap; overflow: auto;
+  }
+  .ddl-split { display: grid; grid-template-columns: 46% 54%; gap: 8px; height: 240px; min-height: 0; }
+  .ddl-col-box {
+    display: flex; flex-direction: column; min-height: 0; border-radius: 6px;
+    background: var(--editor); border: 1px solid var(--border); overflow: hidden;
+  }
+  .ddl-col-list { flex: 1; overflow-y: auto; padding: 4px; }
+  .ddl-col-row {
+    height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 7px; border-radius: 5px;
+    cursor: pointer; user-select: none; font-family: var(--font-mono); font-size: 11.5px;
+    transition: background 0.1s;
+  }
+  .ddl-col-row:hover { background: var(--hover); }
+  .ddl-col-row.checked { background: var(--tinted-active); color: var(--text-bright); }
+  .ddl-col-row .cname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ddl-col-row .ctype { margin-left: auto; font-size: 10.5px; color: var(--text-dim); flex-shrink: 0; }
+  input[type="checkbox"].cb {
+    appearance: none; -webkit-appearance: none; width: 13px; height: 13px; min-width: 13px;
+    border-radius: 3.5px; border: 1px solid var(--border-strong); background: var(--input-bg);
+    cursor: pointer; position: relative; flex-shrink: 0; pointer-events: none;
+  }
+  input[type="checkbox"].cb:checked { background: var(--accent); border-color: var(--accent); }
+  input[type="checkbox"].cb:checked::after {
+    content: ""; position: absolute; left: 3.5px; top: 1px; width: 3.5px; height: 7px;
+    border: solid #fff; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg);
+  }
+  table.mini-grid { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 11.5px; }
+  table.mini-grid th {
+    position: sticky; top: 0; background: var(--elevated); text-align: left;
+    padding: 5px 10px; color: var(--text-muted); font-weight: 600;
+    border-bottom: 1px solid var(--border-strong); border-right: 1px solid var(--border);
+  }
+  table.mini-grid td {
+    padding: 5px 10px; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); white-space: nowrap;
+  }
+  table.mini-grid tbody tr:hover td { background: var(--hover); }
+
+  /* Staging Cart (Right) */
+  .cart-head { padding: 9px 14px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
+  .cart-list { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+  .cart-group-title { font-size: 10.5px; font-weight: 600; letter-spacing: 0.05em; color: var(--text-dim); text-transform: uppercase; margin-bottom: 5px; }
+  .cart-source-sep {
+    display: flex; align-items: center; gap: 8px; margin: 7px 0 4px;
+    font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); user-select: none;
+  }
+  .cart-source-sep::before, .cart-source-sep::after {
+    content: ""; flex: 1; height: 1px; background: var(--border);
+  }
+  .cart-source-sep::before { flex: 0 0 10px; }
+  .cart-source-sep span { color: var(--text-muted); font-weight: 600; }
+  .cart-row {
+    display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px;
+    background: var(--panel); border: 1px solid var(--border); margin-bottom: 4px;
+  }
+  .cart-row.dragging { opacity: 0.4; }
+  .drag-handle { opacity: 0; color: var(--text-dim); cursor: grab; font-size: 12px; letter-spacing: -2px; user-select: none; }
+  .cart-row:hover .drag-handle { opacity: 0.8; }
+  .cart-row .path { font-family: var(--font-mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cart-row .rm { margin-left: auto; opacity: 0; border: none; background: transparent; color: var(--text-dim); cursor: pointer; font-size: 12px; }
+  .cart-row:hover .rm { opacity: 1; }
+  .cart-row .rm:hover { color: var(--red); }
+
+  .empty-state {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px; color: var(--text-dim); font-size: 12px; text-align: center; padding: 24px;
+  }
+
+  .cart-footer {
+    padding: 10px 14px; background: var(--panel); border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .path-drawer {
+    display: none; flex-direction: column; gap: 7px; padding: 10px;
+    border-radius: 6px; background: var(--editor); border: 1px solid var(--border);
+  }
+  .path-drawer.open { display: flex; }
+  .form-group { display: flex; flex-direction: column; gap: 4px; }
+  .form-group label { font-size: 11px; color: var(--text-muted); }
+
+  .folder-preview {
+    font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;
+    cursor: pointer; padding: 3px 6px; border-radius: 5px;
+  }
+  .folder-preview:hover { background: var(--hover); color: var(--accent-soft); }
+
+  /* Modals */
+  .backdrop {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.56); backdrop-filter: blur(3px);
+    display: none; align-items: center; justify-content: center; z-index: 80;
+  }
+  .backdrop.open { display: flex; }
+  .sheet {
+    width: 520px; max-width: 94vw; max-height: 86vh; overflow: hidden;
+    background: var(--sidebar); border: 1px solid var(--border-strong); border-radius: 10px;
+    box-shadow: var(--shadow); display: flex; flex-direction: column;
+  }
+  .sheet-head { padding: 11px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .sheet-title { font-size: 13.5px; font-weight: 600; color: var(--text-bright); }
+  .sheet-body { padding: 12px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .sheet-foot { padding: 10px 14px; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+
+  /* Context menu */
+  .ctx-menu {
+    position: fixed; display: none; min-width: 200px; padding: 4px;
+    background: var(--elevated); border: 1px solid var(--border-strong); border-radius: 7px;
+    box-shadow: var(--shadow); z-index: 100;
+  }
+  .ctx-menu.open { display: block; }
+  .ctx-item { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-radius: 5px; font-size: 12px; cursor: pointer; }
+  .ctx-item:hover { background: var(--tinted-active); color: var(--text-bright); }
+  .ctx-item.danger { color: var(--red); }
+
+  /* Toast — Top-center below topbar so it NEVER covers bottom action buttons */
+  .toast {
+    position: fixed; top: 52px; left: 50%; transform: translateX(-50%) translateY(-8px);
+    padding: 8px 14px; border-radius: 8px;
+    background: var(--elevated); border: 1px solid var(--border-strong); box-shadow: var(--shadow);
+    font-size: 12px; color: var(--text-bright); z-index: 120;
+    opacity: 0; pointer-events: none; transition: all 0.16s ease;
+    max-width: min(560px, 90vw); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- TOP BAR: Project opened from FBO Project Tree + Extension SQL + User Filter -->
+  <header class="topbar">
+    <button class="btn-icon active" id="btnToggleHistory" title="Ẩn / hiện danh sách UpdateFiles (.upd & folder)" onclick="toggleHistoryPanel()">
+      <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+    </button>
+
+    <div class="proj-pill" title="Mở từ nút Update trên group dự án (config.db -> dmda)">
+      <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+      <span id="activeProjectCode">CVL</span>
+    </div>
+
+    <div class="db-pill" title="Kết nối SQL từ Web.config của dự án (dùng setting hiện tại của extension)">
+      <span class="dot-ok"></span>
+      <span>CVL_FBISP30_A · _S</span>
+    </div>
+
+    <!-- Mô phỏng setting User của extension: click để test lọc DATNH vs rỗng (hiện tất cả) -->
+    <button class="user-pill filtered" id="btnUserSetting" title="Setting fbo-autocomplete.updateUser — Click để thử đổi giữa 'DATNH' và rỗng (tất cả)" onclick="openMockSettingsModal()">
+      <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <span id="userSettingLabel">User: DATNH</span>
+    </button>
+
+    <div class="topbar-right">
+      <button class="btn btn-sm btn-ghost" title="Làm mới danh sách file & SQL" onclick="showToast('Đã làm mới index File, SQL và UpdateFiles')">
+        <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+        <span>Refresh</span>
+      </button>
+      <button class="btn-icon" title="Đổi giao diện Dark / Light (Preview)" onclick="toggleTheme()">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- LEFT DRAWER: UpdateFiles\{MA_DA} filtered by User setting -->
+    <aside class="history-panel" id="historyPanel">
+      <div class="panel-head">
+        <div class="pane-title-row">
+          <span class="pane-title">UpdateFiles</span>
+          <span class="meta" style="margin-left:auto;font-family:var(--font-mono);font-size:11px;color:var(--text-dim)" id="historyCount">0</span>
+        </div>
+        <div class="pane-sub" id="updateFilesPathHint" title="\\172.168.5.14\CustomerUpdate\UpdateFiles\CVL">\\172.168.5.14\CustomerUpdate\UpdateFiles\CVL</div>
+        <input class="input input-mono" id="historySearch" spellcheck="false" placeholder="Lọc nhanh tên .upd / folder..." oninput="renderHistoryList()" />
+        <div style="display:flex;align-items:center;gap:4px;">
+          <span class="chip active" data-hkind="all" onclick="setHistoryKind('all', this)">Tất cả</span>
+          <span class="chip" data-hkind="upd" onclick="setHistoryKind('upd', this)">.upd</span>
+          <span class="chip" data-hkind="folder" onclick="setHistoryKind('folder', this)">Folder</span>
+          <button class="btn btn-sm btn-ghost" id="btnClearUpdSel" style="margin-left:auto;display:none;height:21px;padding:0 6px;font-size:10.5px;" onclick="clearSelectedUpds()">Bỏ chọn</button>
+        </div>
+      </div>
+      <div class="pane-scroll" id="historyList"></div>
+    </aside>
+
+    <!-- MAIN 2-COLUMN UPDATE WORKBENCH (Giống MyCodingStudio) -->
+    <section class="main-surface">
+      <!-- COLUMN 1: FILES & SQL OMNI-SEARCH -->
+      <div class="update-left">
+        <div class="panel-head">
+          <div class="pane-title-row">
+            <span class="pane-title">Files &amp; SQL</span>
+            <div style="margin-left:auto;display:flex;gap:4px;">
+              <button class="btn btn-sm" onclick="openBulkPasteModal()">Dán</button>
+              <button class="btn btn-sm" onclick="toggleFileFilterChips()">Lọc ▾</button>
+            </div>
+          </div>
+          <!-- Đường dẫn tìm file (mặc định webprogram_dir; có thể dán folder máy local để update file ngoài dự án) -->
+          <div class="source-path-bar" id="sourcePathBar" title="Thư mục nguồn quét file (mặc định theo dự án; có thể dán path thư mục local để update file từ máy cá nhân)">
+            <svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+            <input id="inpSourceRoot" spellcheck="false" value="\\172.168.5.14\CustomerPro\FBI\CVL\FBISP30\" placeholder="Đường dẫn thư mục nguồn (mặc định hoặc folder máy local)..." oninput="onSourceRootChanged()" onkeydown="if(event.key==='Enter')applySourceRoot()" />
+            <button class="source-path-reset" title="Khôi phục về thư mục dự án mặc định" onclick="resetSourceRoot()">↺</button>
+          </div>
+          <input class="input input-mono" id="updOmniSearch" spellcheck="false" style="height:31px;" placeholder="Tìm file, proc, view, trigger (cách dấu ,)..." oninput="renderOmniUpdateTree()" />
+          <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+            <span class="chip active" data-scope="all" onclick="setOmniScope('all', this)">All</span>
+            <span class="chip" data-scope="files" onclick="setOmniScope('files', this)">Files</span>
+            <span class="chip" data-scope="app" onclick="setOmniScope('app', this)">SQL App</span>
+            <span class="chip" data-scope="sys" onclick="setOmniScope('sys', this)">SQL Sys</span>
+            <select id="sqlDaysFilter" class="input input-mono" style="display:none;width:54px;height:22px;padding:0 4px;font-size:11px;" title="Lọc object sửa trong N ngày gần nhất (* = tất cả, 1 = hôm nay)" onchange="renderOmniUpdateTree()">
+              <option value="*">*</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+              <option value="7">7</option>
+              <option value="8">8</option>
+              <option value="9">9</option>
+              <option value="10">10</option>
+            </select>
+            <span style="margin-left:auto;font-family:var(--font-mono);font-size:10.5px;color:var(--text-dim)" id="omniStats">0.4 ms</span>
+          </div>
+          <div class="chip-row" id="fileFilterChips">
+            <span class="chip" onclick="toggleChip(this)">.f</span>
+            <span class="chip" onclick="toggleChip(this)">.xml</span>
+            <span class="chip" onclick="toggleChip(this)">Dir</span>
+            <span class="chip" onclick="toggleChip(this)">Grid</span>
+            <span class="chip" onclick="toggleChip(this)">Filter</span>
+            <span class="chip" onclick="toggleChip(this)">Report</span>
+            <span class="chip" onclick="toggleChip(this)">Upload</span>
+          </div>
+        </div>
+
+        <div class="pane-scroll" id="updOmniTree" style="padding:8px;"></div>
+
+        <div class="push-bar">
+          <button class="btn btn-primary" id="btnPushToCart" onclick="pushCheckedToCart()">+ Thêm 0 mục vào gói →</button>
+          <button class="btn btn-ghost btn-sm" onclick="clearAllTreeChecks()" title="Bỏ chọn tất cả">↺</button>
+        </div>
+      </div>
+
+      <!-- COLUMN 2: GÓI UPDATE (STAGING & EXPORT) -->
+      <div class="update-right">
+        <div class="cart-head">
+          <span style="font-family:var(--font-mono);font-weight:600;font-size:12.5px;color:var(--text-bright);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" id="activeUpdBadge"></span>
+          <div style="margin-left:auto;display:flex;gap:5px;align-items:center;">
+            <button class="btn-icon" style="width:26px;height:26px;border-color:var(--border-strong);background:var(--elevated)" title="Tạo Data Script (SELECT ... FROM ... WHERE ...)" onclick="openDataQueryModal('App')">
+              <svg class="ico ico-xs" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>
+            </button>
+            <button class="btn btn-sm" id="btnAppSql" onclick="openCustomSqlModal('App')">App SQL <span class="dot-active" id="dotAppSql"></span></button>
+            <button class="btn btn-sm" id="btnSysSql" onclick="openCustomSqlModal('Sys')">Sys SQL <span class="dot-active" id="dotSysSql" style="display:none"></span></button>
+            <button class="btn btn-sm btn-ghost" title="Thao tác khác" onclick="openMoreMenu(event)">⋯</button>
+          </div>
+        </div>
+
+        <div class="cart-list" id="cartList"></div>
+
+        <div class="cart-footer">
+          <div class="path-drawer" id="pathDrawer">
+            <div class="form-group">
+              <label>Program Dir (config.db → webprogram_dir)</label>
+              <input class="input input-mono" id="inpProgramDir" value="\\172.168.5.14\CustomerPro\FBI\CVL\FBISP30\" />
+            </div>
+            <div class="form-group">
+              <label>Save To Dir (config.db → update_dir)</label>
+              <input class="input input-mono" id="inpSaveToDir" value="\\172.168.5.14\CustomerUpdate\CVL\update\" />
+            </div>
+            <div class="form-group">
+              <label>File .upd (m_updatefile_dir\CVL)</label>
+              <input class="input input-mono" id="inpUpdFile" value="\\172.168.5.14\CustomerUpdate\UpdateFiles\CVL\01.00.00_DATNH_20261217_196.upd" />
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:12px;color:var(--text-muted)">Memo</span>
+            <input class="input input-mono" id="updMemo" style="width:120px" value="196" oninput="updateOutputPreview()" />
+            <span class="folder-preview" id="updFolderPreview" title="Click để mở thư mục đích" onclick="showToast('Mở Explorer: ' + this.textContent)">…\CVL_FSD.DATNH_20261217_196</span>
+            <button class="btn btn-sm btn-ghost" onclick="document.getElementById('pathDrawer').classList.toggle('open')">Đường dẫn ▾</button>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:12px;color:var(--text-muted);font-family:var(--font-mono)" id="cartCounter">2 Files · 1 SQL</span>
+            <div style="margin-left:auto;display:flex;gap:6px;">
+              <button class="btn btn-sm" onclick="showToast('Mở hộp thoại chọn file .upd')">Load .upd</button>
+              <button class="btn btn-sm" onclick="showToast('Đã lưu file .upd')">Save .upd</button>
+              <button class="btn btn-primary" onclick="createUpdateDemo()">Create Update</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- MODAL: DÁN DANH SÁCH FILE -->
+<div class="backdrop" id="modalBulkPaste" onclick="if(event.target===this)closeModal('modalBulkPaste')">
+  <div class="sheet" style="width:480px">
+    <div class="sheet-head"><span class="sheet-title">Dán danh sách file</span><button class="btn-icon" onclick="closeModal('modalBulkPaste')">✕</button></div>
+    <div class="sheet-body">
+      <div style="font-size:11.5px;color:var(--text-muted)">Hỗ trợ đường dẫn đầy đủ, đường dẫn ngắn (Dir\SVTran.f), hoặc tên file:</div>
+      <textarea class="input input-mono" id="bulkPasteInput" spellcheck="false" style="height:140px;padding:8px;resize:vertical">Dir\SVTran.f
+Grid\SVDetail.f
+App_Data\Controllers\Report\rptCustomerDebtConfirmationSheet.xml</textarea>
+    </div>
+    <div class="sheet-foot"><button class="btn" onclick="closeModal('modalBulkPaste')">Hủy</button><button class="btn btn-primary" onclick="applyBulkPaste()">Thêm vào gói</button></div>
+  </div>
+</div>
+
+<!-- MODAL: APP SQL / SYS SQL -->
+<div class="backdrop" id="modalCustomSql" onclick="if(event.target===this)closeModal('modalCustomSql')">
+  <div class="sheet" style="width:560px">
+    <div class="sheet-head">
+      <span class="sheet-title" id="customSqlTitle">App SQL (00.OtherSQL_app.sql)</span>
+      <div style="display:flex;align-items:center;gap:4px;">
+        <button class="btn-icon" style="width:26px;height:26px" title="Tạo Data Script (SELECT ... FROM ... WHERE ...)" onclick="closeModal('modalCustomSql');openDataQueryModal(activeCustomSqlRole)">
+          <svg class="ico ico-xs" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>
+        </button>
+        <button class="btn-icon" onclick="closeModal('modalCustomSql')">✕</button>
+      </div>
+    </div>
+    <div class="sheet-body">
+      <textarea class="input input-mono" id="customSqlEditor" spellcheck="false" style="height:220px;padding:8px;resize:vertical" onkeydown="if(event.ctrlKey&&event.key==='Enter'){event.preventDefault();saveCustomSql();}"></textarea>
+    </div>
+    <div class="sheet-foot">
+      <span style="margin-right:auto;font-size:11px;color:var(--text-dim)">Ctrl+Enter để lưu</span>
+      <button class="btn btn-primary" onclick="saveCustomSql()">Lưu &amp; Đóng</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: TABLE TOOLS (DATA SCRIPT + ADD/ALTER/DROP COLUMN) -->
+<div class="backdrop" id="modalDataQuery" onclick="if(event.target===this)closeModal('modalDataQuery')">
+  <div class="sheet" style="width:720px">
+    <div class="sheet-head">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <svg class="ico" style="color:#2DD4BF" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>
+        <div class="seg-tabs">
+          <button class="seg-tab active" id="tabToolData" onclick="switchTableToolTab('data')">Data Script</button>
+          <button class="seg-tab" id="tabToolColumn" onclick="switchTableToolTab('column')">Cột (Add / Alter / Drop)</button>
+        </div>
+        <div style="display:flex;gap:4px;margin-left:2px;">
+          <span class="chip active" id="dqRoleApp" onclick="setDataQueryRole('App')">App</span>
+          <span class="chip" id="dqRoleSys" onclick="setDataQueryRole('Sys')">Sys</span>
+        </div>
+      </div>
+      <button class="btn-icon" onclick="closeModal('modalDataQuery')">✕</button>
+    </div>
+
+    <!-- TAB 1: DATA SCRIPT (SELECT / FROM / WHERE) -->
+    <div class="sheet-body" id="toolPaneData">
+      <div style="display:flex;gap:8px;">
+        <div class="bar-field">
+          <span class="kw">SELECT</span>
+          <input id="dqSelect" value="*" spellcheck="false" onkeydown="if(event.key==='Enter')runDataQueryPreview()" />
+        </div>
+        <div class="bar-field" style="flex:0 0 210px;">
+          <span class="kw">FROM</span>
+          <input id="dqFrom" value="dmkh" spellcheck="false" style="font-weight:600" onkeydown="if(event.key==='Enter')runDataQueryPreview()" />
+        </div>
+      </div>
+      <div class="bar-field multiline">
+        <span class="kw">WHERE</span>
+        <textarea id="dqWhere" rows="3" spellcheck="false" placeholder="ma_kh = '0102152121' AND status = '1'" onkeydown="if(event.ctrlKey&&event.key==='Enter'){event.preventDefault();runDataQueryPreview();}">ma_kh = '0102152121'</textarea>
+      </div>
+      <div id="dqPreviewWrap" style="display:none;flex-direction:column;gap:5px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;font-family:var(--font-mono);font-size:11px;color:var(--text-muted)">
+          <span id="dqPreviewSql"></span>
+          <span id="dqPreviewMeta" style="color:var(--emerald)"></span>
+        </div>
+        <div class="mini-grid-wrap" id="dqPreviewGrid"></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: COLUMN DDL (Tick cột có sẵn trong bảng -> fsd_addFields / fsd_alterFields / fsd_dropFields) -->
+    <div class="sheet-body" id="toolPaneColumn" style="display:none;">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <div class="bar-field" style="flex:1;min-width:160px;">
+          <span class="kw">TABLE</span>
+          <input id="ddlTable" value="m81$000000" spellcheck="false" placeholder="dmkh hoặc m81$000000" oninput="renderDdlPreview()" onkeydown="if(event.key==='Enter')loadDdlTableDemo()" />
+        </div>
+        <button class="btn btn-sm" onclick="loadDdlTableDemo()">Tải cột</button>
+        <div style="display:flex;gap:4px;">
+          <span class="chip active" data-ddl="add" onclick="setDdlMode('add', this)">Add</span>
+          <span class="chip" data-ddl="alter" onclick="setDdlMode('alter', this)">Alter</span>
+          <span class="chip" data-ddl="drop" onclick="setDdlMode('drop', this)">Drop</span>
+        </div>
+        <div style="display:flex;gap:4px;">
+          <span class="chip active" id="ddlStyleExec" onclick="setDdlStyle('exec')" title="Xuất câu lệnh EXEC fsd_*">EXEC fsd_*</span>
+          <span class="chip" id="ddlStyleRaw" onclick="setDdlStyle('raw')" title="Xuất script SQL thuần (tương đương @isDebug = '1')">Script thuần</span>
+        </div>
+      </div>
+
+      <div class="ddl-split">
+        <div class="ddl-col-box">
+          <div style="padding:6px;border-bottom:1px solid var(--border);">
+            <input class="input input-mono" id="ddlColSearch" spellcheck="false" style="height:25px;font-size:11.5px;" placeholder="Tìm cột trong bảng..." oninput="renderDdlColList()" />
+          </div>
+          <div class="ddl-col-list" id="ddlColList"></div>
+        </div>
+        <div class="ddl-preview" id="ddlPreview"></div>
+      </div>
+    </div>
+
+    <div class="sheet-foot" id="toolFootData">
+      <button class="btn" onclick="runDataQueryPreview()">
+        <svg class="ico ico-xs" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3" fill="currentColor" stroke="none"/></svg>
+        <span>Run</span>
+      </button>
+      <button class="btn btn-primary" onclick="applyDataQueryToCart()">Update</button>
+    </div>
+
+    <div class="sheet-foot" id="toolFootColumn" style="display:none;">
+      <span style="margin-right:auto;font-family:var(--font-mono);font-size:11px;color:var(--text-muted)" id="ddlSelectedCount">Đã chọn 2 cột</span>
+      <button class="btn btn-sm btn-ghost" onclick="clearDdlColChecks()">Bỏ chọn</button>
+      <button class="btn btn-primary" id="btnAddDdlToSql" onclick="appendDdlToCustomSql()">+ Vào App SQL</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: MÔ PHỎNG 2 SETTING CỦA EXTENSION (CHỈ ĐỂ REVIEW MOCKUP) -->
+<div class="backdrop" id="modalMockSettings" onclick="if(event.target===this)closeModal('modalMockSettings')">
+  <div class="sheet" style="width:480px">
+    <div class="sheet-head"><span class="sheet-title">Mô phỏng Extension Settings (Update)</span><button class="btn-icon" onclick="closeModal('modalMockSettings')">✕</button></div>
+    <div class="sheet-body">
+      <div class="form-group">
+        <label>fbo-autocomplete.updateUser (để trống = hiện tất cả file &amp; folder)</label>
+        <input class="input input-mono" id="mockSettingUser" value="DATNH" placeholder="VD: DATNH (hoặc để trống)" />
+      </div>
+      <div class="form-group">
+        <label>fbo-autocomplete.updateConfigDbPath</label>
+        <input class="input input-mono" id="mockSettingConfigDb" value="E:\FSDStudio\config.db" />
+      </div>
+      <div style="font-size:11.5px;color:var(--text-muted);line-height:1.5">
+        Khi vào VS Code thật, 2 giá trị này đọc từ <code>Settings</code> của extension. Thử xóa trống ô <b>User</b> rồi bấm Áp dụng để xem danh sách <b>UpdateFiles</b> bên trái hiện toàn bộ file/folder của mọi user.
+      </div>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn btn-ghost" onclick="document.getElementById('mockSettingUser').value=''">Xóa User (Hiện tất cả)</button>
+      <button class="btn btn-primary" onclick="applyMockSettings()">Áp dụng</button>
+    </div>
+  </div>
+</div>
+
+<!-- CONTEXT MENU: GÓI UPDATE (...) -->
+<div class="ctx-menu" id="moreMenu">
+  <div class="ctx-item" onclick="copyHandoverList();hideCtxMenus()"><span>Copy danh sách gửi bàn giao</span></div>
+  <div class="ctx-item danger" onclick="clearCart();hideCtxMenus()"><span>Xóa sạch gói Update</span></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const ICO_CHEV = '<svg class="ico ico-xs" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>';
+const ICO_FOLDER = '<svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>';
+const ICO_LOAD = '<svg class="ico ico-xs" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+
+// Simulated Extension Settings
+let settingUser = 'DATNH';
+let settingConfigDb = 'E:\\FSDStudio\\config.db';
+const DEFAULT_PROGRAM_DIR = '\\\\172.168.5.14\\CustomerPro\\FBI\\CVL\\FBISP30\\';
+
+// Sample data from \\172.168.5.14\CustomerUpdate\UpdateFiles\CVL
+const updateFilesItems = [
+  { name: '01.00.00_DATNH_20261216_196.upd', kind: 'upd', date: '16/12/2026 14:58', itemsCount: 3 },
+  { name: '01.00.00_DATNH_20261216_196', kind: 'folder', date: '16/12/2026 14:58' },
+  { name: '01.00.00_DATNH_20261214_fix.upd', kind: 'upd', date: '15/12/2026 16:16', itemsCount: 2 },
+  { name: '01.00.00_DATNH_20261214_fix', kind: 'folder', date: '15/12/2026 16:16' },
+  { name: '01.00.00_DATNH_20261209_168.upd', kind: 'upd', date: '09/12/2026 10:25', itemsCount: 5 },
+  { name: '01.00.00_DATNH_20261209_167.upd', kind: 'upd', date: '09/12/2026 10:09', itemsCount: 4 },
+  { name: '01.00.00_DATNH_20261208_160', kind: 'folder', date: '15/12/2026 16:02' },
+  { name: '01.00.00_DATNH_20261207_150-154.upd', kind: 'upd', date: '07/12/2026 16:51', itemsCount: 7 },
+  { name: '01.00.00_ThanhNM_20261128_UR113_Tessssss.upd', kind: 'upd', date: '28/11/2026 10:51', itemsCount: 6 },
+  { name: '01.00.00_ThanhNM_20261128_UR113_Tessssss', kind: 'folder', date: '28/11/2026 10:51' },
+  { name: '01.20.0A_ThanhNM_20261207_UR135.upd', kind: 'upd', date: '08/12/2026 10:40', itemsCount: 3 },
+  { name: '_TruongHM_20261201_yc_121_bs.upd', kind: 'upd', date: '01/12/2026 10:13', itemsCount: 2 },
+  { name: '03.20.19_KHANHTD_20261217_YC185.1', kind: 'folder', date: '17/12/2026 08:35' },
+  { name: '06.15.04_THANHNN_20261120_yc69', kind: 'folder', date: '20/11/2026 08:35' }
+];
+
+// Tách tên file/folder dạng {menu_id}_{User}_{yyyyMMdd}_{MaYC}[.upd] để hiển thị rõ Mã YC ngay từ đầu, ẩn menu_id
+function parseUpdateEntryName(rawName) {
+  const base = rawName.replace(/\.upd$/i, '');
+  const parts = base.split('_');
+  const dateIdx = parts.findIndex(p => /^\d{8}$/.test(p));
+  if (dateIdx >= 0) {
+    const yc = parts.slice(dateIdx + 1).filter(Boolean).join('_');
+    const user = dateIdx > 0 ? parts[dateIdx - 1] : '';
+    const menuId = dateIdx > 1 ? parts.slice(0, dateIdx - 1).filter(Boolean).join('_') : '';
+    const d = parts[dateIdx];
+    const shortDate = `${d.slice(6, 8)}/${d.slice(4, 6)}/${d.slice(0, 4)}`;
+    return { yc: yc || base, user, menuId, shortDate };
+  }
+  return { yc: base, user: '', menuId: '', shortDate: '' };
+}
+
+function onSourceRootChanged() {
+  const val = (document.getElementById('inpSourceRoot')?.value || '').trim();
+  const isCustom = val.toLowerCase() !== DEFAULT_PROGRAM_DIR.toLowerCase() && val.length > 0;
+  document.getElementById('sourcePathBar').classList.toggle('custom', isCustom);
+  document.getElementById('inpProgramDir').value = val || DEFAULT_PROGRAM_DIR;
+}
+function applySourceRoot() {
+  onSourceRootChanged();
+  const val = (document.getElementById('inpSourceRoot')?.value || '').trim();
+  showToast(`Đang quét file từ: ${val || DEFAULT_PROGRAM_DIR}`);
+}
+function resetSourceRoot() {
+  document.getElementById('inpSourceRoot').value = DEFAULT_PROGRAM_DIR;
+  onSourceRootChanged();
+  showToast('Đã khôi phục thư mục nguồn mặc định của dự án');
+}
+
+const updateFileGroups = [
+  { folder: 'Dir', open: true, files: [
+    { name: 'SVTran.f', rel: 'App_Data\\Controllers\\Dir\\SVTran.f', ext: 'F', checked: false },
+    { name: 'zcdmlkhnxk.f', rel: 'App_Data\\Controllers\\Dir\\zcdmlkhnxk.f', ext: 'F', checked: false }
+  ]},
+  { folder: 'Grid', open: true, files: [
+    { name: 'SVTran.f', rel: 'App_Data\\Controllers\\Grid\\SVTran.f', ext: 'F', checked: false },
+    { name: 'SVDetail.f', rel: 'App_Data\\Controllers\\Grid\\SVDetail.f', ext: 'F', checked: false },
+    { name: 'rptStockSummary.f', rel: 'App_Data\\Controllers\\Grid\\rptStockSummary.f', ext: 'F', checked: false }
+  ]},
+  { folder: 'Filter', open: false, files: [
+    { name: 'SVTran.f', rel: 'App_Data\\Controllers\\Filter\\SVTran.f', ext: 'F', checked: false },
+    { name: 'rptStockSummary.f', rel: 'App_Data\\Controllers\\Filter\\rptStockSummary.f', ext: 'F', checked: false }
+  ]},
+  { folder: 'Report', open: true, files: [
+    { name: 'rptCustomerDebtConfirmationSheet.xml', rel: 'App_Data\\Controllers\\Report\\rptCustomerDebtConfirmationSheet.xml', ext: 'XML', checked: true },
+    { name: 'zcbcdonggoi.xml', rel: 'App_Data\\Controllers\\Report\\zcbcdonggoi.xml', ext: 'XML', checked: false }
+  ]},
+  { folder: 'Templates\\Excel', open: false, files: [
+    { name: 'rptCustomerDebtConfirmationSheet_01_FF.xlsx', rel: 'App_Data\\Controllers\\Templates\\Excel\\rptCustomerDebtConfirmationSheet_01_FF.xlsx', ext: 'XLSX', checked: false }
+  ]}
+];
+
+const updateSqlGroups = [
+  { group: 'Stored Procedures', kind: 'PROC', db: 'App', open: true, items: [
+    { name: 'rs_rptCustomerDebtConfirmationSheet', checked: true, daysAgo: 1 },
+    { name: 'rs_rptStockSummary', checked: false, daysAgo: 2 },
+    { name: 'zc_CreateDeliveryFromSO', checked: false, daysAgo: 4 }
+  ]},
+  { group: 'Functions', kind: 'FUNC', db: 'App', open: false, items: [
+    { name: 'fn_GetRateQD', checked: false, daysAgo: 5 }
+  ]},
+  { group: 'Views', kind: 'VIEW', db: 'App', open: false, items: [
+    { name: 'v_dmvt_tonkho', checked: false, daysAgo: 12 }
+  ]},
+  { group: 'Stored Procedures', kind: 'PROC', db: 'Sys', open: true, items: [
+    { name: 'wcommand_sync_proc', checked: false, daysAgo: 1 }
+  ]}
+];
+
+// Sample contents of .upd files so multi-select merging works interactively in the mockup
+const updPackageSamples = {
+  '01.00.00_DATNH_20261216_196.upd': {
+    items: [
+      { kind: 'FILE', badge: 'XML', label: 'App_Data\\Controllers\\Report\\rptCustomerDebtConfirmationSheet.xml' },
+      { kind: 'FILE', badge: 'XLSX', label: 'App_Data\\Controllers\\Templates\\Excel\\rptCustomerDebtConfirmationSheet_01_FF.xlsx' },
+      { kind: 'SQL_APP', badge: 'PROC', label: 'rs_rptCustomerDebtConfirmationSheet' }
+    ],
+    appSql: "IF COL_LENGTH(N'dmkh', N'ma_td_new') IS NULL\n    ALTER TABLE [dmkh] ADD [ma_td_new] VARCHAR(32) NULL;",
+    sysSql: ''
+  },
+  '01.00.00_DATNH_20261214_fix.upd': {
+    items: [
+      { kind: 'FILE', badge: 'F', label: 'App_Data\\Controllers\\Dir\\SVTran.f' },
+      { kind: 'FILE', badge: 'F', label: 'App_Data\\Controllers\\Grid\\SVDetail.f' },
+      { kind: 'SQL_APP', badge: 'PROC', label: 'rs_rptStockSummary' }
+    ],
+    appSql: "EXEC fsd_addFields 'm81$', 'hs_vcf', 'numeric(19,4)'",
+    sysSql: ''
+  },
+  '01.00.00_DATNH_20261209_168.upd': {
+    items: [
+      { kind: 'FILE', badge: 'F', label: 'App_Data\\Controllers\\Grid\\rptStockSummary.f' },
+      { kind: 'FILE', badge: 'F', label: 'App_Data\\Controllers\\Filter\\rptStockSummary.f' },
+      { kind: 'SQL_APP', badge: 'PROC', label: 'zc_CreateDeliveryFromSO' },
+      { kind: 'SQL_SYS', badge: 'PROC', label: 'wcommand_sync_proc' }
+    ],
+    appSql: "UPDATE dmct SET ma_td1 = '1' WHERE ma_ct = 'HDA'",
+    sysSql: "UPDATE wcommand SET status = '1' WHERE wmenu_id = '11.11.06'"
+  },
+  '01.00.00_DATNH_20261209_167.upd': {
+    items: [
+      { kind: 'FILE', badge: 'F', label: 'App_Data\\Controllers\\Dir\\zcdmlkhnxk.f' },
+      { kind: 'SQL_APP', badge: 'FUNC', label: 'fn_GetRateQD' }
+    ],
+    appSql: '',
+    sysSql: ''
+  },
+  '01.00.00_DATNH_20261207_150-154.upd': {
+    items: [
+      { kind: 'FILE', badge: 'XML', label: 'App_Data\\Controllers\\Report\\zcbcdonggoi.xml' },
+      { kind: 'SQL_APP', badge: 'VIEW', label: 'v_dmvt_tonkho' }
+    ],
+    appSql: "EXEC fsd_alterFields 'dmkh', 'ghi_chu_in', 'nvarchar(512)'",
+    sysSql: ''
+  }
+};
+
+let selectedUpdNames = ['01.00.00_DATNH_20261216_196.upd'];
+let cart = [];
+let customSql = { App: '', Sys: '' };
+let manualCustomSql = { App: '', Sys: '' };
+let activeCustomSqlRole = 'App';
+let historyKind = 'all';
+let omniScope = 'all';
+let dragIdx = null;
+let sectionOpen = { files: true, app: true, sys: true };
+let dataQueryRole = 'App';
+let editingCartIdx = null;
+
+function badgeClass(ext) {
+  const e = (ext || '').toUpperCase();
+  if (e === 'XML') return 'b-xml';
+  if (e === 'XLSX') return 'b-xlsx';
+  if (e === 'PROC') return 'b-proc';
+  if (e === 'F') return 'b-f';
+  if (e === 'UPD') return 'b-upd';
+  if (e === 'DIR') return 'b-dir';
+  if (e === 'DATA') return 'b-data';
+  return 'b-func';
+}
+
+function toggleTheme() {
+  const h = document.documentElement;
+  h.setAttribute('data-theme', h.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+}
+
+function toggleHistoryPanel() {
+  const collapsed = document.getElementById('historyPanel').classList.toggle('collapsed');
+  document.getElementById('btnToggleHistory').classList.toggle('active', !collapsed);
+}
+
+// === HISTORY PANEL (UpdateFiles\{MA_DA} filtered by User setting) ===
+function setHistoryKind(kind, el) {
+  historyKind = kind;
+  el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c === el));
+  renderHistoryList();
+}
+
+function renderHistoryList() {
+  const q = (document.getElementById('historySearch')?.value || '').trim().toLowerCase();
+  const userFilter = settingUser.trim().toLowerCase();
+
+  const filtered = updateFilesItems.filter(it => {
+    // 1. Filter by extension User setting (if non-empty, LIKE %user%)
+    if (userFilter && !it.name.toLowerCase().includes(userFilter)) return false;
+    // 2. Filter by kind pill
+    if (historyKind !== 'all' && it.kind !== historyKind) return false;
+    // 3. Filter by search box
+    if (q && !it.name.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  document.getElementById('historyCount').textContent = `${filtered.length} mục`;
+  const container = document.getElementById('historyList');
+  if (filtered.length === 0) {
+    container.innerHTML = `<div class="empty-state">Không có file/folder nào khớp${userFilter ? ` với user "${settingUser}"` : ''}.</div>`;
+    return;
+  }
+
+  container.innerHTML = filtered.map(it => {
+    const isUpd = it.kind === 'upd';
+    const isSelected = isUpd && selectedUpdNames.includes(it.name);
+    const parsed = parseUpdateEntryName(it.name);
+    const badge = isUpd ? '<span class="badge b-upd">UPD</span>' : '<span class="badge b-dir">DIR</span>';
+    const actTitle = isUpd ? (isSelected ? 'Bỏ khỏi gói gom' : 'Chọn để gom vào Gói Update') : 'Mở thư mục trong Explorer';
+    const actIcon = isUpd ? ICO_LOAD : ICO_FOLDER;
+    const onClick = isUpd ? `toggleUpdSelection('${it.name}')` : `showToast('Mở thư mục: ${it.name}')`;
+    const metaLeft = `${it.date}${it.itemsCount ? ` · ${it.itemsCount} mục` : ''}`;
+    const userSpan = parsed.user ? `<span class="meta-user">${parsed.user}</span>` : '';
+
+    return `<div class="upd-item ${isSelected ? 'active' : ''}" onclick="${onClick}" title="${it.name}">
+      ${badge}
+      <div class="upd-item-main">
+        <div class="upd-item-yc">${parsed.yc}</div>
+        <div class="upd-item-meta"><span>${metaLeft}</span>${userSpan}</div>
+      </div>
+      <button class="upd-item-act" title="${actTitle}" onclick="event.stopPropagation();${onClick}">${actIcon}</button>
+    </div>`;
+  }).join('');
+
+  const clearBtn = document.getElementById('btnClearUpdSel');
+  if (clearBtn) clearBtn.style.display = selectedUpdNames.length > 1 ? 'inline-flex' : 'none';
+}
+
+function rebuildFromSelectedUpds(showNotice = true) {
+  // Keep manually added items (sourceUpd === '')
+  const manualItems = cart.filter(c => !c.sourceUpd);
+  const merged = [];
+  const seen = new Set();
+  const appSqlParts = [];
+  const sysSqlParts = [];
+
+  selectedUpdNames.forEach(name => {
+    const yc = parseUpdateEntryName(name).yc;
+    const pkg = updPackageSamples[name] || { items: [], appSql: '', sysSql: '' };
+    pkg.items.forEach(it => {
+      const key = `${it.kind}|${it.label.toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push({ ...it, sourceUpd: yc });
+      }
+    });
+    if (pkg.appSql && pkg.appSql.trim()) {
+      appSqlParts.push(`-- === [${yc}] ===\n${pkg.appSql.trim()}\nGO`);
+    }
+    if (pkg.sysSql && pkg.sysSql.trim()) {
+      sysSqlParts.push(`-- === [${yc}] ===\n${pkg.sysSql.trim()}\nGO`);
+    }
+  });
+
+  manualItems.forEach(it => {
+    const key = `${it.kind}|${it.label.toLowerCase()}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(it);
+    }
+  });
+
+  if (manualCustomSql.App.trim()) appSqlParts.push(manualCustomSql.App.trim());
+  if (manualCustomSql.Sys.trim()) sysSqlParts.push(manualCustomSql.Sys.trim());
+
+  cart = merged;
+  customSql.App = appSqlParts.join('\n\n');
+  customSql.Sys = sysSqlParts.join('\n\n');
+  document.getElementById('dotAppSql').style.display = customSql.App.trim() ? 'inline-block' : 'none';
+  document.getElementById('dotSysSql').style.display = customSql.Sys.trim() ? 'inline-block' : 'none';
+
+  const ycs = selectedUpdNames.map(n => parseUpdateEntryName(n).yc);
+  const badgeEl = document.getElementById('activeUpdBadge');
+  badgeEl.textContent = ycs.length === 0 ? '' : (ycs.length === 1 ? ycs[0] : `${ycs.join(' + ')} (${ycs.length})`);
+  badgeEl.title = selectedUpdNames.join('\n');
+
+  if (ycs.length > 0) {
+    document.getElementById('updMemo').value = ycs.join('_');
+    updateOutputPreview();
+  }
+  if (selectedUpdNames.length === 1) {
+    document.getElementById('inpUpdFile').value = `\\\\172.168.5.14\\CustomerUpdate\\UpdateFiles\\CVL\\${selectedUpdNames[0]}`;
+  }
+
+  renderHistoryList();
+  renderCart();
+  if (showNotice) {
+    if (ycs.length > 1) showToast(`Đã gom ${ycs.length} .upd (${ycs.join(' + ')}) — script tự ngăn cách bằng GO`);
+    else if (ycs.length === 1) showToast(`Đã nạp ${ycs[0]} vào Gói Update`);
+  }
+}
+
+function toggleUpdSelection(name) {
+  const idx = selectedUpdNames.indexOf(name);
+  if (idx >= 0) selectedUpdNames.splice(idx, 1);
+  else selectedUpdNames.push(name);
+  rebuildFromSelectedUpds(true);
+}
+
+function clearSelectedUpds() {
+  selectedUpdNames = [];
+  rebuildFromSelectedUpds(false);
+  showToast('Đã bỏ chọn tất cả .upd');
+}
+
+// === OMNI-SEARCH TREE (FILES & SQL) ===
+function toggleFileFilterChips() { document.getElementById('fileFilterChips').classList.toggle('open'); }
+function toggleChip(el) { el.classList.toggle('active'); renderOmniUpdateTree(); }
+function setOmniScope(scope, el) {
+  omniScope = scope;
+  el.parentElement.querySelectorAll('.chip[data-scope]').forEach(c => c.classList.toggle('active', c === el));
+  const daysEl = document.getElementById('sqlDaysFilter');
+  if (daysEl) daysEl.style.display = (scope === 'app' || scope === 'sys') ? 'inline-block' : 'none';
+  renderOmniUpdateTree();
+}
+function omniMatches(text, rawQuery) {
+  if (!rawQuery) return true;
+  const orGroups = rawQuery.split(',').map(s => s.trim()).filter(Boolean);
+  const target = text.toLowerCase();
+  return orGroups.some(grp => grp.split(/\s+/).filter(Boolean).every(t => target.includes(t.toLowerCase())));
+}
+function toggleUpdFileGroup(i) { updateFileGroups[i].open = !updateFileGroups[i].open; renderOmniUpdateTree(); }
+function toggleUpdSqlGroup(i) { updateSqlGroups[i].open = !updateSqlGroups[i].open; renderOmniUpdateTree(); }
+function toggleSection(key) { sectionOpen[key] = !sectionOpen[key]; renderOmniUpdateTree(); }
+function stageWholeFileGroup(gi) {
+  let added = 0;
+  updateFileGroups[gi].files.forEach(f => {
+    if (!cart.some(c => c.kind === 'FILE' && c.label === f.rel)) {
+      cart.push({ kind: 'FILE', badge: f.ext, label: f.rel });
+      added++;
+    }
+  });
+  renderCart();
+  showToast(added > 0 ? `Đã thêm ${added} file từ ${updateFileGroups[gi].folder}` : 'Các file trong thư mục đã có trong gói');
+}
+
+function renderOmniUpdateTree() {
+  const t0 = performance.now();
+  const q = (document.getElementById('updOmniSearch')?.value || '').trim();
+  const activeChips = Array.from(document.querySelectorAll('#fileFilterChips .chip.active')).map(c => c.textContent.trim().toLowerCase());
+  let html = '';
+  let totalHits = 0;
+
+  // 1. WEB FILES
+  if (omniScope === 'all' || omniScope === 'files') {
+    let filesHtml = '';
+    let fileCount = 0;
+    const secOpen = sectionOpen.files || Boolean(q) || activeChips.length > 0;
+    updateFileGroups.forEach((g, gi) => {
+      const files = g.files.filter(f => {
+        if (!omniMatches(f.rel, q)) return false;
+        if (activeChips.length > 0) {
+          const lower = f.rel.toLowerCase();
+          return activeChips.some(ch => lower.includes(ch));
+        }
+        return true;
+      });
+      if ((q || activeChips.length) && files.length === 0) return;
+      fileCount += files.length;
+      if (!secOpen) return;
+      const isOpen = g.open || Boolean(q) || activeChips.length > 0;
+      filesHtml += `<div class="tree-node is-parent ${isOpen ? 'open' : ''}" onclick="toggleUpdFileGroup(${gi})">
+        <span class="chev">${ICO_CHEV}</span>
+        <span class="label" style="font-weight:500">${g.folder}</span>
+        <span class="meta">${files.length}</span>
+        <button class="quick-stage" title="Thêm nhanh cả thư mục vào Gói Update" onclick="event.stopPropagation();stageWholeFileGroup(${gi})">+</button>
+      </div>`;
+      if (isOpen) {
+        filesHtml += `<div class="tree-children">`;
+        files.forEach(f => {
+          const fi = g.files.indexOf(f);
+          filesHtml += `<div class="tree-node ${f.checked ? 'selected' : ''}" onclick="updateFileGroups[${gi}].files[${fi}].checked=!updateFileGroups[${gi}].files[${fi}].checked;renderOmniUpdateTree()" ondblclick="event.stopPropagation();quickStage('FILE','${f.ext}','${f.rel.replace(/\\/g, '\\\\')}')">
+            <span class="badge ${badgeClass(f.ext)}">${f.ext}</span>
+            <span class="label" style="font-family:var(--font-mono);font-size:12px" title="${f.rel}">${f.name}</span>
+            <button class="quick-stage" title="Thêm nhanh vào Gói Update" onclick="event.stopPropagation();quickStage('FILE','${f.ext}','${f.rel.replace(/\\/g, '\\\\')}')">+</button>
+          </div>`;
+        });
+        filesHtml += `</div>`;
+      }
+    });
+    if (fileCount > 0) {
+      totalHits += fileCount;
+      html += `<div style="margin-bottom:10px;">
+        <div class="sec-head sec-files ${secOpen ? 'open' : ''}" onclick="toggleSection('files')">
+          <span class="chev">${ICO_CHEV}</span><span>WEB FILES</span><span class="sec-count">${fileCount}</span>
+        </div>
+        ${secOpen ? filesHtml : ''}
+      </div>`;
+    }
+  }
+
+  // 2. SQL APP & SQL SYS
+  const daysRaw = document.getElementById('sqlDaysFilter')?.value || '*';
+  const maxDays = (omniScope === 'app' || omniScope === 'sys') && daysRaw !== '*' ? parseInt(daysRaw, 10) : null;
+
+  const renderSqlSection = (dbRole, secKey, title) => {
+    let secHtml = '';
+    let secCount = 0;
+    const secOpen = sectionOpen[secKey] || Boolean(q);
+    updateSqlGroups.forEach((g, gi) => {
+      if (g.db !== dbRole) return;
+      const items = g.items.filter(it =>
+        omniMatches(`${g.kind} ${g.group} ${it.name}`, q)
+        && (maxDays === null || (it.daysAgo ?? 1) <= maxDays)
+      );
+      if ((q || maxDays !== null) && items.length === 0) return;
+      secCount += items.length;
+      if (!secOpen) return;
+      const isOpen = g.open || Boolean(q);
+      secHtml += `<div class="tree-node is-parent ${isOpen ? 'open' : ''}" onclick="toggleUpdSqlGroup(${gi})">
+        <span class="chev">${ICO_CHEV}</span>
+        <span class="label" style="font-weight:500">${g.group}</span><span class="meta">${items.length}</span>
+      </div>`;
+      if (isOpen) {
+        secHtml += `<div class="tree-children">`;
+        items.forEach(it => {
+          const ii = g.items.indexOf(it);
+          secHtml += `<div class="tree-node ${it.checked ? 'selected' : ''}" onclick="updateSqlGroups[${gi}].items[${ii}].checked=!updateSqlGroups[${gi}].items[${ii}].checked;renderOmniUpdateTree()" ondblclick="event.stopPropagation();quickStage('${dbRole === 'Sys' ? 'SQL_SYS' : 'SQL_APP'}','${g.kind}','${it.name}')">
+            <span class="badge ${badgeClass(g.kind)}">${g.kind}</span>
+            <span class="label" style="font-family:var(--font-mono);font-size:12px">${it.name}</span>
+            <button class="quick-stage" title="Thêm nhanh vào Gói Update" onclick="event.stopPropagation();quickStage('${dbRole === 'Sys' ? 'SQL_SYS' : 'SQL_APP'}','${g.kind}','${it.name}')">+</button>
+          </div>`;
+        });
+        secHtml += `</div>`;
+      }
+    });
+    if (secCount > 0) {
+      totalHits += secCount;
+      html += `<div style="margin-bottom:10px;">
+        <div class="sec-head sec-${secKey} ${secOpen ? 'open' : ''}" onclick="toggleSection('${secKey}')">
+          <span class="chev">${ICO_CHEV}</span><span>${title}</span><span class="sec-count">${secCount}</span>
+        </div>
+        ${secOpen ? secHtml : ''}
+      </div>`;
+    }
+  };
+
+  if (omniScope === 'all' || omniScope === 'app') renderSqlSection('App', 'app', 'SQL · APP');
+  if (omniScope === 'all' || omniScope === 'sys') renderSqlSection('Sys', 'sys', 'SQL · SYS');
+
+  document.getElementById('updOmniTree').innerHTML = html || `<div class="empty-state">Không tìm thấy file hoặc SQL object khớp.</div>`;
+  const elapsed = (performance.now() - t0).toFixed(1);
+  document.getElementById('omniStats').textContent = `${totalHits} kết quả · ${elapsed} ms`;
+  updatePushCount();
+}
+
+function quickStage(kind, badge, label) {
+  if (!cart.some(c => c.kind === kind && c.label === label)) {
+    cart.push({ kind, badge, label });
+    renderCart();
+    showToast(`Đã thêm ${label.split('\\').pop()}`);
+  } else {
+    showToast('Mục này đã có trong Gói Update');
+  }
+}
+function updatePushCount() {
+  let cnt = 0;
+  updateFileGroups.forEach(g => cnt += g.files.filter(f => f.checked).length);
+  updateSqlGroups.forEach(g => cnt += g.items.filter(i => i.checked).length);
+  document.getElementById('btnPushToCart').textContent = `+ Thêm ${cnt} mục vào gói →`;
+}
+function clearAllTreeChecks() {
+  updateFileGroups.forEach(g => g.files.forEach(f => f.checked = false));
+  updateSqlGroups.forEach(g => g.items.forEach(i => i.checked = false));
+  renderOmniUpdateTree();
+}
+function pushCheckedToCart() {
+  let added = 0;
+  let checkedTotal = 0;
+  updateFileGroups.forEach(g => g.files.filter(f => f.checked).forEach(f => {
+    checkedTotal++;
+    if (!cart.some(c => c.kind === 'FILE' && c.label === f.rel)) {
+      cart.push({ kind: 'FILE', badge: f.ext, label: f.rel });
+      added++;
+    }
+  }));
+  updateSqlGroups.forEach(g => g.items.filter(i => i.checked).forEach(i => {
+    checkedTotal++;
+    const kind = g.db === 'Sys' ? 'SQL_SYS' : 'SQL_APP';
+    if (!cart.some(c => c.kind === kind && c.label === i.name)) {
+      cart.push({ kind, badge: g.kind, label: i.name });
+      added++;
+    }
+  }));
+  // Clear selection immediately so counter resets to 0
+  updateFileGroups.forEach(g => g.files.forEach(f => f.checked = false));
+  updateSqlGroups.forEach(g => g.items.forEach(i => i.checked = false));
+  renderOmniUpdateTree();
+  renderCart();
+  if (added > 0) showToast(`Đã thêm ${added} mục vào Gói Update`);
+  else if (checkedTotal > 0) showToast('Các mục đã chọn đều đã có trong Gói Update');
+  else showToast('Chưa chọn mục nào');
+}
+
+// === CART (GÓI UPDATE) ===
+function renderCart() {
+  const files = cart.filter(c => c.kind === 'FILE');
+  const sqlApp = cart.filter(c => c.kind === 'SQL_APP');
+  const sqlSys = cart.filter(c => c.kind === 'SQL_SYS');
+  document.getElementById('cartCounter').textContent = `${files.length} Files · ${sqlApp.length + sqlSys.length} SQL`;
+
+  if (cart.length === 0) {
+    document.getElementById('cartList').innerHTML = `<div class="empty-state">Gói Update đang trống.<br/>Chọn file / SQL ở cột giữa hoặc nạp file .upd ở cột trái.</div>`;
+    return;
+  }
+
+  const renderGroup = (title, items) => {
+    if (!items.length) return '';
+    // Determine if we should show subtle source dividers (when merging multiple .upd or mixing .upd + manual)
+    const distinctSources = new Set(items.map(it => it.sourceUpd || ''));
+    const showDividers = selectedUpdNames.length > 1 || (distinctSources.size > 1);
+    let lastSrc = null;
+    const rowsHtml = items.map(it => {
+      const idx = cart.indexOf(it);
+      const src = it.sourceUpd || '';
+      let sepHtml = '';
+      if (showDividers && src !== lastSrc) {
+        sepHtml = `<div class="cart-source-sep"><span>${src || 'Thêm tay'}</span></div>`;
+        lastSrc = src;
+      }
+      const dbl = it.badge === 'DATA' ? `ondblclick="editDataQueryCartItem(${idx})" style="cursor:pointer"` : '';
+      return `${sepHtml}<div class="cart-row" draggable="true" ${dbl} ondragstart="dragIdx=${idx};this.classList.add('dragging')" ondragend="this.classList.remove('dragging')" ondragover="event.preventDefault()" ondrop="dropCart(${idx})">
+        <span class="drag-handle" title="Kéo để sắp xếp">⋮⋮</span>
+        <span class="badge ${badgeClass(it.badge)}">${it.badge}</span>
+        <span class="path" title="${it.label}">${it.label}</span>
+        <button class="rm" title="Xóa khỏi gói" onclick="removeCartItem(${idx})">✕</button>
+      </div>`;
+    }).join('');
+    return `<div><div class="cart-group-title">${title} (${items.length})</div>${rowsHtml}</div>`;
+  };
+
+  document.getElementById('cartList').innerHTML =
+    renderGroup('WEB FILES', files) +
+    renderGroup('SQL · APP', sqlApp) +
+    renderGroup('SQL · SYS', sqlSys);
+}
+function dropCart(targetIdx) {
+  if (dragIdx === null || dragIdx === targetIdx) return;
+  const [moved] = cart.splice(dragIdx, 1);
+  cart.splice(targetIdx, 0, moved);
+  dragIdx = null;
+  renderCart();
+}
+function removeCartItem(idx) { cart.splice(idx, 1); renderCart(); }
+function clearCart() {
+  cart = [];
+  selectedUpdNames = [];
+  customSql = { App: '', Sys: '' };
+  manualCustomSql = { App: '', Sys: '' };
+  document.getElementById('dotAppSql').style.display = 'none';
+  document.getElementById('dotSysSql').style.display = 'none';
+  document.getElementById('activeUpdBadge').textContent = '';
+  renderCart();
+  renderHistoryList();
+  showToast('Đã xóa sạch Gói Update');
+}
+
+function copyHandoverList() {
+  const text = cart.map(c => c.label).join('\n');
+  navigator.clipboard?.writeText(text);
+  showToast(`Đã copy ${cart.length} mục gửi bàn giao`);
+}
+
+function updateOutputPreview() {
+  const memo = document.getElementById('updMemo').value.trim();
+  const code = document.getElementById('activeProjectCode').textContent;
+  const userTag = settingUser.trim() ? `FSD.${settingUser.trim()}` : 'FSD';
+  document.getElementById('updFolderPreview').textContent = `…\\${code}_${userTag}_20261217${memo ? '_' + memo : ''}`;
+}
+
+function createUpdateDemo() {
+  const folder = document.getElementById('updFolderPreview').textContent;
+  showToast(`Đã tạo gói Update: ${folder} (Web + Script + .upd)`);
+}
+
+// === MODALS ===
+function openBulkPasteModal() { document.getElementById('modalBulkPaste').classList.add('open'); }
+function applyBulkPaste() {
+  const lines = document.getElementById('bulkPasteInput').value.split('\n').map(s => s.trim()).filter(Boolean);
+  let added = 0;
+  lines.forEach(l => {
+    if (!cart.some(c => c.label === l)) {
+      cart.push({ kind: 'FILE', badge: l.split('.').pop().toUpperCase(), label: l });
+      added++;
+    }
+  });
+  renderCart();
+  closeModal('modalBulkPaste');
+  showToast(`Đã thêm ${added} file từ danh sách dán`);
+}
+
+function openCustomSqlModal(role) {
+  activeCustomSqlRole = role;
+  document.getElementById('customSqlTitle').textContent = role === 'App' ? 'App SQL (00.OtherSQL_app.sql)' : 'Sys SQL (00.OtherSQL_sys.sql)';
+  document.getElementById('customSqlEditor').value = customSql[role] || '';
+  document.getElementById('modalCustomSql').classList.add('open');
+}
+function saveCustomSql() {
+  customSql[activeCustomSqlRole] = document.getElementById('customSqlEditor').value;
+  document.getElementById('dotAppSql').style.display = customSql.App.trim() ? 'inline-block' : 'none';
+  document.getElementById('dotSysSql').style.display = customSql.Sys.trim() ? 'inline-block' : 'none';
+  closeModal('modalCustomSql');
+  showToast(`Đã lưu ${activeCustomSqlRole} SQL`);
+}
+
+// === TABLE TOOLS (DATA SCRIPT + COLUMN DDL via fsd_addFields/fsd_alterFields/fsd_dropFields) ===
+let ddlMode = 'add';
+let ddlStyle = 'exec';
+const ICO_KEY = '<svg class="ico ico-xs" style="color:#FBBF24" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5 19 11"/></svg>';
+
+const ddlTableColumns = [
+  { name: 'stt_rec', type: 'char(13)', pk: true, checked: false },
+  { name: 'ma_dvcs', type: 'char(8)', pk: false, checked: false },
+  { name: 'ngay_ct', type: 'smalldatetime', pk: false, checked: false },
+  { name: 'so_ct', type: 'char(16)', pk: false, checked: false },
+  { name: 'ma_kh', type: 'varchar(16)', pk: false, checked: false },
+  { name: 'ten_kh', type: 'nvarchar(128)', pk: false, checked: false },
+  { name: 'ma_so_thue', type: 'varchar(18)', pk: false, checked: false },
+  { name: 'dia_chi', type: 'nvarchar(256)', pk: false, checked: false },
+  { name: 'ma_td_new', type: 'varchar(32)', pk: false, checked: true },
+  { name: 'hs_vcf', type: 'numeric(19,4)', pk: false, checked: true },
+  { name: 'gia_mt', type: 'numeric(19,4)', pk: false, checked: false },
+  { name: 'ghi_chu_in', type: 'nvarchar(512)', pk: false, checked: false },
+  { name: 'status', type: 'char(1)', pk: false, checked: false }
+];
+
+function switchTableToolTab(tab) {
+  const isData = tab === 'data';
+  document.getElementById('tabToolData').classList.toggle('active', isData);
+  document.getElementById('tabToolColumn').classList.toggle('active', !isData);
+  document.getElementById('toolPaneData').style.display = isData ? 'flex' : 'none';
+  document.getElementById('toolFootData').style.display = isData ? 'flex' : 'none';
+  document.getElementById('toolPaneColumn').style.display = isData ? 'none' : 'flex';
+  document.getElementById('toolFootColumn').style.display = isData ? 'none' : 'flex';
+  if (!isData) { renderDdlColList(); renderDdlPreview(); }
+}
+
+function setDataQueryRole(role) {
+  dataQueryRole = role;
+  document.getElementById('dqRoleApp').classList.toggle('active', role === 'App');
+  document.getElementById('dqRoleSys').classList.toggle('active', role === 'Sys');
+  const btn = document.getElementById('btnAddDdlToSql');
+  if (btn) btn.textContent = `+ Vào ${role} SQL`;
+}
+function openDataQueryModal(role = 'App', initialTab = 'data') {
+  editingCartIdx = null;
+  setDataQueryRole(role);
+  switchTableToolTab(initialTab);
+  document.getElementById('dqPreviewWrap').style.display = 'none';
+  document.getElementById('modalDataQuery').classList.add('open');
+  if (initialTab === 'data') document.getElementById('dqFrom').focus();
+  else document.getElementById('ddlColSearch').focus();
+}
+function editDataQueryCartItem(idx) {
+  const it = cart[idx];
+  if (!it) return;
+  editingCartIdx = idx;
+  setDataQueryRole(it.kind === 'SQL_SYS' ? 'Sys' : 'App');
+  switchTableToolTab('data');
+  const m = it.label.match(/^SELECT\s+(.+?)\s+FROM\s+(\S+)(?:\s+WHERE\s+([\s\S]+))?$/i);
+  if (m) {
+    document.getElementById('dqSelect').value = m[1].trim();
+    document.getElementById('dqFrom').value = m[2].trim();
+    document.getElementById('dqWhere').value = (m[3] || '').trim();
+  }
+  document.getElementById('dqPreviewWrap').style.display = 'none';
+  document.getElementById('modalDataQuery').classList.add('open');
+}
+function buildDataQuerySql() {
+  const sel = (document.getElementById('dqSelect').value || '*').trim() || '*';
+  const tbl = (document.getElementById('dqFrom').value || '').trim();
+  const whr = (document.getElementById('dqWhere').value || '').trim().replace(/\s+/g, ' ');
+  if (!tbl) return '';
+  return `SELECT ${sel} FROM ${tbl}${whr ? ' WHERE ' + whr : ''}`;
+}
+function setDdlMode(mode, el) {
+  ddlMode = mode;
+  el.parentElement.querySelectorAll('.chip[data-ddl]').forEach(c => c.classList.toggle('active', c === el));
+  renderDdlPreview();
+}
+function setDdlStyle(style) {
+  ddlStyle = style;
+  document.getElementById('ddlStyleExec').classList.toggle('active', style === 'exec');
+  document.getElementById('ddlStyleRaw').classList.toggle('active', style === 'raw');
+  renderDdlPreview();
+}
+function loadDdlTableDemo() {
+  const tbl = (document.getElementById('ddlTable')?.value || '').trim();
+  if (!tbl) { showToast('Vui lòng nhập tên bảng'); return; }
+  renderDdlColList();
+  renderDdlPreview();
+  showToast(`Đã tải ${ddlTableColumns.length} cột của bảng ${tbl}`);
+}
+function toggleDdlCol(idx) {
+  ddlTableColumns[idx].checked = !ddlTableColumns[idx].checked;
+  renderDdlColList();
+  renderDdlPreview();
+}
+function clearDdlColChecks() {
+  ddlTableColumns.forEach(c => c.checked = false);
+  renderDdlColList();
+  renderDdlPreview();
+}
+function renderDdlColList() {
+  const q = (document.getElementById('ddlColSearch')?.value || '').trim().toLowerCase();
+  const list = ddlTableColumns
+    .map((c, idx) => ({ ...c, idx }))
+    .filter(c => !q || c.name.toLowerCase().includes(q) || c.type.toLowerCase().includes(q));
+  document.getElementById('ddlColList').innerHTML = list.map(c => `
+    <div class="ddl-col-row ${c.checked ? 'checked' : ''}" onclick="toggleDdlCol(${c.idx})">
+      ${c.pk ? ICO_KEY : ''}
+      <span class="cname">${c.name}</span>
+      <span class="ctype">[${c.type}]</span>
+    </div>`).join('');
+  const cnt = ddlTableColumns.filter(c => c.checked).length;
+  const cntEl = document.getElementById('ddlSelectedCount');
+  if (cntEl) cntEl.textContent = `Đã chọn ${cnt} cột`;
+}
+function normalizeFsdTableName(rawTbl) {
+  // m81$000000 -> m81$ (theo chuẩn fsd_addFields / fsd_alterFields / fsd_dropFields)
+  return rawTbl.replace(/\$0+$/i, '$');
+}
+function buildOneColDdl(tbl, col, typ) {
+  const isPart = tbl.endsWith('$');
+  if (ddlStyle === 'exec') {
+    if (ddlMode === 'add') return `EXEC fsd_addFields '${tbl}', '${col}', '${typ}'\nGO`;
+    if (ddlMode === 'alter') return `EXEC fsd_alterFields '${tbl}', '${col}', '${typ}'\nGO`;
+    return `EXEC fsd_dropFields '${tbl}', '${col}'\nGO`;
+  }
+  if (isPart) {
+    if (ddlMode === 'add') {
+      return `DECLARE @ngay_ct1 SMALLDATETIME, @ngay_ct2 SMALLDATETIME\nSELECT @ngay_ct1 = ngay_gh1, @ngay_ct2 = ngay_gh2 FROM dmstt\nIF NOT EXISTS(SELECT 1 FROM syscolumns WHERE id IN (SELECT id FROM sysobjects WHERE name = '${tbl}000000') AND name = '${col}')\nBEGIN\n    ALTER TABLE ${tbl}000000 ADD ${col} ${typ}\n    DECLARE @strsql NVARCHAR(4000)\n    SET @strsql = 'ALTER TABLE ${tbl}%Partition ADD ${col} ${typ}'\n    EXEC FastBusiness$Partition$Execute @strsql, '', 'ngay_ct', @ngay_ct1, @ngay_ct2, 1, 1\nEND\nGO`;
+    }
+    if (ddlMode === 'alter') {
+      return `DECLARE @ngay_ct1 SMALLDATETIME, @ngay_ct2 SMALLDATETIME\nSELECT @ngay_ct1 = ngay_gh1, @ngay_ct2 = ngay_gh2 FROM dmstt\nIF EXISTS(SELECT 1 FROM syscolumns WHERE id IN (SELECT id FROM sysobjects WHERE name = '${tbl}000000') AND name = '${col}')\nBEGIN\n    ALTER TABLE ${tbl}000000 ALTER COLUMN ${col} ${typ}\n    DECLARE @strsql NVARCHAR(4000)\n    SET @strsql = 'ALTER TABLE ${tbl}%Partition ALTER COLUMN ${col} ${typ}'\n    EXEC FastBusiness$Partition$Execute @strsql, '', 'ngay_ct', @ngay_ct1, @ngay_ct2, 1, 1\nEND\nGO`;
+    }
+    return `DECLARE @ngay_ct1 SMALLDATETIME, @ngay_ct2 SMALLDATETIME\nSELECT @ngay_ct1 = ngay_gh1, @ngay_ct2 = ngay_gh2 FROM dmstt\nIF EXISTS(SELECT 1 FROM syscolumns WHERE id IN (SELECT id FROM sysobjects WHERE name = '${tbl}000000') AND name = '${col}')\nBEGIN\n    ALTER TABLE ${tbl}000000 DROP COLUMN ${col}\n    DECLARE @strsql NVARCHAR(4000)\n    SET @strsql = 'ALTER TABLE ${tbl}%Partition DROP COLUMN ${col}'\n    EXEC FastBusiness$Partition$Execute @strsql, '', 'ngay_ct', @ngay_ct1, @ngay_ct2, 1, 1\nEND\nGO`;
+  }
+  if (ddlMode === 'add') return `IF NOT EXISTS(SELECT 1 FROM syscolumns WHERE id IN (SELECT id FROM sysobjects WHERE name = '${tbl}') AND name = '${col}')\nBEGIN\n    ALTER TABLE ${tbl} ADD ${col} ${typ}\nEND\nGO`;
+  if (ddlMode === 'alter') return `IF EXISTS(SELECT 1 FROM syscolumns WHERE id IN (SELECT id FROM sysobjects WHERE name = '${tbl}') AND name = '${col}')\nBEGIN\n    ALTER TABLE ${tbl} ALTER COLUMN ${col} ${typ}\nEND\nGO`;
+  return `IF EXISTS(SELECT 1 FROM syscolumns WHERE id IN (SELECT id FROM sysobjects WHERE name = '${tbl}') AND name = '${col}')\nBEGIN\n    ALTER TABLE ${tbl} DROP COLUMN ${col}\nEND\nGO`;
+}
+function buildDdlScript() {
+  const rawTbl = (document.getElementById('ddlTable')?.value || '').trim();
+  const checked = ddlTableColumns.filter(c => c.checked);
+  if (!rawTbl) return '-- Nhập tên bảng...';
+  if (checked.length === 0) return '-- Tick chọn 1 hoặc nhiều cột bên trái để sinh script...';
+  const tbl = normalizeFsdTableName(rawTbl);
+  return checked.map(c => buildOneColDdl(tbl, c.name, c.type)).join('\n\n');
+}
+function renderDdlPreview() {
+  const el = document.getElementById('ddlPreview');
+  if (el) el.textContent = buildDdlScript();
+}
+function appendDdlToCustomSql() {
+  const checked = ddlTableColumns.filter(c => c.checked);
+  if (checked.length === 0) { showToast('Vui lòng tick ít nhất 1 cột'); return; }
+  const script = buildDdlScript();
+  const cur = (customSql[dataQueryRole] || '').trim();
+  customSql[dataQueryRole] = cur ? `${cur}\n\n${script}` : script;
+  document.getElementById('dotAppSql').style.display = customSql.App.trim() ? 'inline-block' : 'none';
+  document.getElementById('dotSysSql').style.display = customSql.Sys.trim() ? 'inline-block' : 'none';
+  clearDdlColChecks();
+  closeModal('modalDataQuery');
+  showToast(`Đã thêm script ${ddlMode.toUpperCase()} (${checked.length} cột) vào ${dataQueryRole} SQL`);
+}
+function runDataQueryPreview() {
+  const sql = buildDataQuerySql();
+  if (!sql) { showToast('Vui lòng nhập tên bảng (FROM)'); return; }
+  document.getElementById('dqPreviewSql').textContent = sql;
+  document.getElementById('dqPreviewMeta').textContent = `2 rows · 11 ms · ${dataQueryRole}`;
+  document.getElementById('dqPreviewGrid').innerHTML = `<table class="mini-grid">
+    <thead><tr><th>#</th><th>ma_kh</th><th>ten_kh</th><th>dia_chi</th><th>status</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>0102152121</td><td>Công ty CP Cửu Vân Long</td><td>Quận 1, TP.HCM</td><td>1</td></tr>
+      <tr><td>2</td><td>0102152122</td><td>Công ty TNHH TOSOH Việt Nam</td><td>KCN Amata, Đồng Nai</td><td>1</td></tr>
+    </tbody>
+  </table>`;
+  document.getElementById('dqPreviewWrap').style.display = 'flex';
+}
+function applyDataQueryToCart() {
+  const sql = buildDataQuerySql();
+  if (!sql) { showToast('Vui lòng nhập tên bảng (FROM)'); return; }
+  const kind = dataQueryRole === 'Sys' ? 'SQL_SYS' : 'SQL_APP';
+  if (editingCartIdx !== null && cart[editingCartIdx]) {
+    cart[editingCartIdx] = { kind, badge: 'DATA', label: sql };
+  } else if (!cart.some(c => c.kind === kind && c.badge === 'DATA' && c.label.toLowerCase() === sql.toLowerCase())) {
+    cart.push({ kind, badge: 'DATA', label: sql });
+  }
+  editingCartIdx = null;
+  renderCart();
+  closeModal('modalDataQuery');
+  showToast(`Đã gắn Data Script vào SQL · ${dataQueryRole.toUpperCase()}`);
+}
+
+function openMockSettingsModal() {
+  document.getElementById('mockSettingUser').value = settingUser;
+  document.getElementById('mockSettingConfigDb').value = settingConfigDb;
+  document.getElementById('modalMockSettings').classList.add('open');
+}
+function applyMockSettings() {
+  settingUser = document.getElementById('mockSettingUser').value.trim();
+  settingConfigDb = document.getElementById('mockSettingConfigDb').value.trim();
+  const btn = document.getElementById('btnUserSetting');
+  const lbl = document.getElementById('userSettingLabel');
+  if (settingUser) {
+    btn.classList.add('filtered');
+    lbl.textContent = `User: ${settingUser}`;
+  } else {
+    btn.classList.remove('filtered');
+    lbl.textContent = 'User: Tất cả';
+  }
+  updateOutputPreview();
+  renderHistoryList();
+  closeModal('modalMockSettings');
+  showToast(settingUser ? `Đang lọc UpdateFiles theo user "${settingUser}"` : 'Đang hiện tất cả file & folder trong UpdateFiles');
+}
+
+function openMoreMenu(e) {
+  e.stopPropagation();
+  const r = e.currentTarget.getBoundingClientRect();
+  const m = document.getElementById('moreMenu');
+  m.style.left = Math.min(r.right - 200, window.innerWidth - 210) + 'px';
+  m.style.top = (r.bottom + 4) + 'px';
+  m.classList.add('open');
+}
+function hideCtxMenus() { document.querySelectorAll('.ctx-menu').forEach(m => m.classList.remove('open')); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+document.addEventListener('click', () => hideCtxMenus());
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.backdrop.open').forEach(b => b.classList.remove('open'));
+    hideCtxMenus();
+  }
+});
+
+// Init
+rebuildFromSelectedUpds(false);
+updateOutputPreview();
+renderOmniUpdateTree();
+</script>
+</body>
+</html>

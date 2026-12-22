@@ -82,6 +82,17 @@ class AppDataPathHelper {
 
     async pasteFilesToGroup(targetGroupPath, filePaths, generate = 0) {
         //generate = 1 => chuc nang gereateCopyFile
+        if (generate == 0) {
+            const files = [];
+            for (const src of filePaths) {
+                this.filePath = src;
+                if (this.getGroupName() == 'Other') continue;
+                const parts = this.getPathAfterProject();
+                if (parts.length == 1) continue;
+                files.push({ src, dest: path.join(targetGroupPath, parts[1]) });
+            }
+            return require('./PasteReport').pasteWithReport(targetGroupPath, files);
+        }
         let count = 0;
         const openedUris = [];
         const pastedPaths = [];

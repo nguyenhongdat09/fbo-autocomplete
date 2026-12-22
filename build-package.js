@@ -428,6 +428,7 @@ function assertRuntimeDepsIntact() {
         "src/PreviewForm/media/bundle.js",
         "src/FormulaPreview/media/bundle.js",
         "src/FormulaPreview/media/preview.html",
+        "src/HandleMenu/media/codemirror/codemirror.js",
     ];
 
     // Hỗ trợ cả @vscode/ripgrep cũ (1.15.x) và mới (1.18.x - dùng optional dependencies)

@@ -61,6 +61,8 @@ src/**
 !src/FormulaPreview/media/bundle.js
 # Retrieve Flow webview
 !src/RetrieveFlow/media/**
+# CodeMirror của tab Query (màn Handle Menu)
+!src/HandleMenu/media/**
 
 
 # Database: chỉ template/runtime cần thiết (không ship LevelDB/cache máy dev)

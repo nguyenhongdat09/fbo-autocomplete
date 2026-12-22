@@ -25,6 +25,10 @@ const GroupFileIdleController = require("./TreeFile/SearchFile/GroupFileIdleCont
 const TreeFileProviderDynamic = require("./TreeFile/TreeFileProviderDynamic");
 const { registerDirtyFileDecorations } = require("./TreeFile/DirtyFileDecoration");
 const ContextMenuHandler = require("./TreeFile/ContextMenu");
+const { registerUpdatePackage } = require("./UpdatePackage");
+const { registerAddProject } = require("./TreeFile/AddProject");
+const { registerSourceSearch } = require("./SourceSearch");
+const { registerHandleMenu } = require("./HandleMenu");
 const CheckLegacyMessage = require("./CheckLegacy/CheckLagacyMessage");
 const CompleteCodeMobile = require("./CompleteCodeWithDB/Mobile/CompleteCodeMobile");
 const CustomDefinition = require("./Definition/CustomDefinition");
@@ -205,6 +209,10 @@ async function activate(context) {
             }
         })
     );
+    registerUpdatePackage(context);
+    registerAddProject(context);
+    registerHandleMenu(context);
+    registerSourceSearch(context);
     // Enđ trê 
     const config = vscode.workspace.getConfiguration('fbo-autocomplete');
     const enableGrammar = config.get('enableGrammar', true);

@@ -156,6 +156,11 @@
       ],
       "view/item/context": [
         {
+          "command": "fbo-autocomplete.closeGroupPanel",
+          "when": "view == fbo_file && viewItem == fboPanel",
+          "group": "inline"
+        },
+        {
           "command": "fboFile.openRevealFolder",
           "when": "view == fbo_file && viewItem =~ /^file/",
           "group": "navigation"
@@ -259,9 +264,44 @@
           "command": "fbo-autocomplete.groupQuickFilter",
           "when": "view == fbo_file && viewItem == group",
           "group": "inline@1"
+        },
+        {
+          "command": "fbo-autocomplete.openHandleMenu",
+          "when": "view == fbo_file && viewItem == group && config.fbo-autocomplete.enableUpdatePackage",
+          "group": "inline@2"
+        },
+        {
+          "command": "fbo-autocomplete.openUpdatePackage",
+          "when": "view == fbo_file && viewItem == group && config.fbo-autocomplete.enableUpdatePackage",
+          "group": "inline@3"
+        },
+        {
+          "command": "fbo-autocomplete.findMenuInUpdate",
+          "when": "view == fbo_file && viewItem =~ /^file/ && config.fbo-autocomplete.enableUpdatePackage",
+          "group": "navigation@8"
         }
       ],
       "view/title": [
+        {
+          "command": "fbo-autocomplete.openSourceFolder",
+          "when": "view == fbo_source_search",
+          "group": "navigation@1"
+        },
+        {
+          "command": "fbo-autocomplete.searchSource",
+          "when": "view == fbo_source_search",
+          "group": "navigation@0"
+        },
+        {
+          "command": "fbo-autocomplete.closeSourceSearch",
+          "when": "view == fbo_source_search",
+          "group": "navigation@2"
+        },
+        {
+          "command": "fbo-autocomplete.addProjectToTree",
+          "when": "view == fbo_file && config.fbo-autocomplete.enableUpdatePackage",
+          "group": "navigation@0"
+        },
         {
           "command": "fbo-autocomplete.fboFileTreeFilter",
           "when": "view == fbo_file",
@@ -308,6 +348,12 @@
         {
           "id": "fbo_file",
           "name": "FBO Project"
+        },
+        {
+          "id": "fbo_source_search",
+          "name": "Tìm Source",
+          "icon": "$(search)",
+          "when": "fbo-autocomplete.hasSourceSearch"
         }
       ],
       "fbo_query_results_panel_container": [
@@ -539,6 +585,26 @@
           "type": "number",
           "default": 3000,
           "description": "License check timeout in milliseconds"
+        },
+        "fbo-autocomplete.enableUpdatePackage": {
+          "type": "boolean",
+          "default": false,
+          "description": "Hiển thị nút Update Package trên từng nhóm dự án trong FBO Project (mặc định ẩn)."
+        },
+        "fbo-autocomplete.updateUser": {
+          "type": "string",
+          "default": "",
+          "description": "Tên User dùng để lọc file/folder trong thư mục UpdateFiles (vd: DATNH). Để trống sẽ hiển thị tất cả file và folder."
+        },
+        "fbo-autocomplete.sourceCollectionPath": {
+          "type": "string",
+          "default": "\\\\172.168.5.14\\SourceCollection\\FBO-FBI",
+          "description": "Thư mục kho source theo phiên bản, dùng cho chức năng Tìm Source (tìm file .xml)."
+        },
+        "fbo-autocomplete.updateConfigDbPath": {
+          "type": "string",
+          "default": "E:\\FSDStudio\\config.db",
+          "description": "Đường dẫn tới file config.db của FSDStudio (vd: E:\\FSDStudio\\config.db) để đọc thông tin đường dẫn Update của dự án."
         }
       }
     },
@@ -583,6 +649,34 @@
       }
     ],
     "commands": [
+      {
+        "command": "fbo-autocomplete.openSourceFolder",
+        "title": "Mở SourceCollection",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "fbo-autocomplete.revealGroupPanel",
+        "title": "Mở màn hình"
+      },
+      {
+        "command": "fbo-autocomplete.closeGroupPanel",
+        "title": "Đóng",
+        "icon": "$(close)"
+      },
+      {
+        "command": "fbo-autocomplete.searchSource",
+        "title": "Tìm Source",
+        "icon": "$(search)"
+      },
+      {
+        "command": "fbo-autocomplete.closeSourceSearch",
+        "title": "Đóng Tìm Source",
+        "icon": "$(close)"
+      },
+      {
+        "command": "fbo-autocomplete.previewSource",
+        "title": "Xem source"
+      },
       {
         "command": "fbo-autocomplete.diffWithReference",
         "title": "Diff With Reference Project"
@@ -850,6 +944,26 @@
         "command": "fbo-autocomplete.designRetrieveFlow",
         "title": "Design Retrieve Flow",
         "icon": "$(git-pull-request)"
+      },
+      {
+        "command": "fbo-autocomplete.addProjectToTree",
+        "title": "FBO: Thêm dự án vào FBO Project",
+        "icon": "$(add)"
+      },
+      {
+        "command": "fbo-autocomplete.openHandleMenu",
+        "title": "Handle Menu",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "fbo-autocomplete.openUpdatePackage",
+        "title": "Update Package",
+        "icon": "$(package)"
+      },
+      {
+        "command": "fbo-autocomplete.findMenuInUpdate",
+        "title": "Tìm Menu trong Update",
+        "icon": "$(search)"
       }
     ],
     "languages": [

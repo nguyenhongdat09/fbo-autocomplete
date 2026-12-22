@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="UTF-8"><title>Mockup · Tab Query</title>
+<link rel="stylesheet" href="../media/codemirror/codemirror.css"><link rel="stylesheet" href="../media/codemirror/show-hint.css">
+<style>
+:root{--shell:#0F1012;--panel:#16171B;--card:#1B1D22;--input:#202329;--line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--text:#C9CDD5;--bright:#F4F5F7;--muted:#868D9B;--dim:#565D6A;--accent:#4F8DF7;--tint:rgba(79,141,247,.13);--amber:#E5A84B;--green:#3FB98A;--mono:"JetBrains Mono","Cascadia Code",Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--shell);color:var(--text);font:13px/1.45 "Segoe UI",sans-serif;height:100vh;display:flex;flex-direction:column;padding:8px;gap:8px}
+button,input{font:inherit;color:inherit;background:none;border:0;outline:0}button{cursor:pointer}
+.top{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.pill{font:600 12px var(--mono);color:var(--accent);border:1px solid rgba(79,141,247,.35);border-radius:6px;padding:4px 10px}
+.seg{display:inline-flex;gap:2px;padding:2px;background:var(--shell);border:1px solid var(--line);border-radius:8px}
+.seg button{height:24px;padding:0 11px;border-radius:6px;font-size:12px;color:var(--muted)}
+.seg button.on{background:var(--input);color:var(--bright);box-shadow:inset 0 0 0 1px var(--line2)}
+.sp{flex:1}.note{font-size:11.5px;color:var(--dim)}
+.view{flex:1;min-height:0;display:none;gap:8px}.view.on{display:flex}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.run{height:32px;padding:0 16px;border-radius:8px;background:var(--accent);color:#fff;font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.run kbd{font:10.5px var(--mono);opacity:.75}
+.ghost{height:30px;padding:0 12px;border-radius:7px;color:var(--muted)}.ghost:hover{background:var(--input);color:var(--bright)}
+/* combobox bảng */
+.combo{position:relative}
+.combo input{width:100%;height:38px;padding:0 12px 0 36px;background:var(--input);border:1px solid var(--line2);border-radius:9px;font:600 14px var(--mono);color:var(--bright)}
+.combo input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--tint)}
+.combo>i{position:absolute;left:13px;top:10px;font-style:normal;color:var(--dim)}
+.drop{position:absolute;z-index:5;top:43px;left:0;right:0;max-height:300px;overflow:auto;background:var(--card);border:1px solid var(--line2);border-radius:10px;padding:4px;box-shadow:0 18px 40px rgba(0,0,0,.55);display:none}
+.drop.on{display:block}
+.opt{display:flex;align-items:center;gap:10px;height:30px;padding:0 10px;border-radius:6px;cursor:pointer;font:12.5px var(--mono);color:var(--bright)}
+.opt.sel{background:var(--tint)}.opt mark{background:none;color:var(--accent);font-weight:700}
+.opt em{margin-left:auto;font:normal 11px "Segoe UI";color:var(--dim)}
+.box{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.bar{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.bar .combo{width:320px}
+.per{display:flex;align-items:center;gap:6px;color:var(--dim)}
+.per input{width:92px;height:32px;text-align:center;background:var(--input);border:1px solid var(--line2);border-radius:8px;font:12.5px var(--mono);color:var(--bright)}
+.per input:focus{border-color:var(--accent)}
+textarea{flex:1;resize:none;border:0;outline:0;padding:16px 18px;background:transparent;color:var(--bright);font:13.5px/1.8 var(--mono)}
+.edit{flex:1;min-height:0;position:relative}
+.edit>.CodeMirror{position:absolute;inset:0}
+.CodeMirror{background:transparent;color:#DCDFE4;font:13.5px/1.8 var(--mono)}
+.CodeMirror-lines{padding:12px 0}.CodeMirror pre.CodeMirror-line{padding:0 18px}
+.CodeMirror-cursor{border-left-color:var(--bright)}
+.CodeMirror-selected,.CodeMirror-focused .CodeMirror-selected{background:rgba(79,141,247,.3)}
+.cm-s-default .cm-keyword{color:#569CD6}.cm-s-default .cm-builtin{color:#4EC9B0}.cm-s-default .cm-string{color:#E08A6D}
+.cm-s-default .cm-number{color:#B5CEA8}.cm-s-default .cm-comment{color:#6A9955;font-style:italic}.cm-s-default .cm-operator,.cm-s-default .cm-bracket{color:#8F959F}
+.cm-s-default .cm-variable-2{color:#9CDCFE}.cm-s-default .cm-atom{color:#C586C0}
+.CodeMirror-hints{background:var(--card);border:1px solid var(--line2);border-radius:9px;padding:4px;min-width:230px;box-shadow:0 14px 34px rgba(0,0,0,.55);font:12.5px var(--mono);z-index:9}
+li.CodeMirror-hint{color:var(--bright);padding:4px 10px;border-radius:6px}
+li.CodeMirror-hint em{float:right;margin-left:22px;font:normal 11px "Segoe UI";color:var(--dim)}
+li.CodeMirror-hint-active{background:var(--tint);color:var(--bright)}
+.gen{display:none;flex-direction:column;border-top:1px solid var(--line)}.gen.on{display:flex}
+.gen header{display:flex;align-items:center;gap:8px;padding:6px 12px;cursor:pointer;color:var(--muted);font-size:12px;user-select:none}
+.gen .body{height:250px;border-top:1px solid var(--line);position:relative;opacity:.85}.gen .body>.CodeMirror{position:absolute;inset:0;font-size:12.5px}
+.gen.shut .body{display:none}
+.hint{display:flex;gap:16px;padding:7px 18px;border-top:1px solid var(--line);font-size:11px;color:var(--dim)}
+.hint kbd{font:10.5px var(--mono);color:var(--muted);border:1px solid var(--line2);border-radius:4px;padding:0 5px;margin-right:5px}
+</style></head><body>
+<div class="top"><span class="pill">⬡ KATINAT</span><div class="seg"><button>Menu</button><button>SQL</button><button class="on">Query</button></div><span class="sp"></span><span class="note">Mockup</span></div>
+<div class="card box">
+  <div class="bar">
+    <div class="combo"><i>⌕</i><input id="table" value="dmkh" spellcheck="false" placeholder="Tìm bảng, view…"><div class="drop"></div></div>
+    <span class="per" id="per"><input value="01/2026">→<input value="12/2028"></span>
+    <span class="sp"></span><button class="run">▶ Chạy <kbd>Ctrl ↵</kbd></button>
+  </div>
+  <div class="edit" id="edit"></div>
+  <div class="gen" id="gen"><header id="genHead"><span id="genArrow">▾</span>SQL sẽ chạy <span class="note">tự sinh từ câu ở trên</span><span class="sp"></span><button class="ghost" id="genCopy">Copy</button></header><div class="body" id="genBody"></div></div>
+  <div class="hint"><span><kbd>Tab</kbd>nhận gợi ý cột</span><span><kbd>Ctrl Space</kbd>xem mọi cột</span><span><kbd>Ctrl ↵</kbd>chạy (bôi đen thì chạy phần bôi đen)</span></div>
+</div>
+<script src="../media/codemirror/codemirror.js"></script><script src="../media/codemirror/sql.js"></script><script src="../media/codemirror/show-hint.js"></script>
+<script>
+const RECENT=['r00$000000','dmvt'];
+const TABLES=[['r00$000000','36 kỳ'],['r70$000000','36 kỳ'],['ct70$000000','36 kỳ'],['dmkh','Danh mục'],['dmvt','Danh mục'],['dmkho','Danh mục'],['dmct','Danh mục'],['dmnhkh','Danh mục'],['vdmkh','View'],['mlcn$000000','24 kỳ'],['dlcn$000000','24 kỳ']];
+document.querySelectorAll('.combo').forEach(box=>{
+  const input=box.querySelector('input'),drop=box.querySelector('.drop');let list=[],at=0;
+  const draw=()=>{const q=input.value.trim().toLowerCase();
+    drop.innerHTML=list.map((t,i)=>{const p=t[0].indexOf(q),n=q&&p>=0?t[0].slice(0,p)+'<mark>'+t[0].substr(p,q.length)+'</mark>'+t[0].slice(p+q.length):t[0];return '<div class="opt'+(i===at?' sel':'')+'" data-i="'+i+'">'+n+'<em>'+t[1]+'</em></div>'}).join('')||'<div class="opt">Không có bảng khớp</div>'};
+  const open=all=>{const q=all?'':input.value.trim().toLowerCase();const rank=t=>(t[0].startsWith(q)?2:0)+(RECENT.includes(t[0])?1:0);list=TABLES.filter(t=>t[0].includes(q)).sort((a,b)=>rank(b)-rank(a)).map(t=>!q&&RECENT.includes(t[0])?[t[0],'gần đây']:t);at=0;draw();drop.classList.add('on')};
+  const take=i=>{if(list[i])input.value=list[i][0];drop.classList.remove('on')};
+  input.onfocus=()=>{input.select();open(true)};input.oninput=()=>open();input.onblur=()=>drop.classList.remove('on');
+  input.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();at=Math.max(0,Math.min(list.length-1,at+(e.key==='ArrowDown'?1:-1)));draw();drop.querySelector('.sel')?.scrollIntoView({block:'nearest'})}else if(e.key==='Enter'){take(at);input.blur()}else if(e.key==='Escape')input.blur()};
+  drop.onmousedown=e=>{e.preventDefault();const o=e.target.closest('.opt');if(o){take(+o.dataset.i);input.blur()}};
+});
+const table=document.getElementById('table');
+const COLS={dmkh:['ma_kh char','ten_kh nvarchar','ten_kh2 nvarchar','dia_chi nvarchar','ma_so_thue varchar','status char','datetime0 datetime'],
+  'r00$000000':['stt_rec char','line_nbr int','ma_ct char','ngay_ct smalldatetime','so_ct char','tien numeric','status char']};
+// khóa chính giả để thử; bảng không có khóa thì WHERE 1 = 1
+const KEYS={dmkh:['ma_kh'],dmvt:['ma_vt'],dmkho:['ma_kho'],dmct:['ma_ct'],dmnhkh:['loai_nh','ma_nh'],'r00$000000':['stt_rec','line_nbr'],'ct70$000000':['stt_rec','line_nbr'],'mlcn$000000':['stt_rec'],'dlcn$000000':['stt_rec','line_nbr']};
+const template=t=>'SELECT *\nFROM '+t+'\nWHERE '+(KEYS[t]?KEYS[t].map(c=>c+' = '+c).join(' AND '):'1 = 1');
+const [fromBox,toBox]=document.querySelectorAll('#per input');
+const toPeriod=v=>v.slice(3)+v.slice(0,2);
+const split=t=>t.endsWith('$000000');
+// câu người dùng viết như bảng thường; bảng tách thì sinh dynamic, tự nhân đôi dấu nháy
+function build(text,t){
+  const prefix=t.slice(0,-6),name=t.replace(/\$/g,'\\$');
+  const body=text.replace(/'/g,"''").replace(new RegExp('\\b'+name+'(?![\\w$])(\\s+(?:as\\s+)?(?!(?:where|order|group|having|join|inner|left|right|full|cross|outer|union|with|on)\\b)[a-z_]\\w*)?','gi'),
+    (m,alias)=>"(' + STUFF(@q, 1, 11, N'') + N')"+(alias||' AS a'));
+  return ["DECLARE @q nvarchar(max) = N''",'',
+    "SELECT @q = @q + N' UNION ALL SELECT * FROM ' + name",'FROM sys.tables',
+    "WHERE name LIKE '"+prefix+"[1-9][0-9][0-9][0-9][0-9][0-9]'",
+    "    AND name BETWEEN '"+prefix+toPeriod(fromBox.value)+"' AND '"+prefix+toPeriod(toBox.value)+"'",'',
+    "SET @q = N'",body+"'",'','EXEC sp_executesql @q'].join('\n');
+}
+const cm=CodeMirror(document.getElementById('edit'),{mode:'text/x-mssql',lineWrapping:true,value:template('dmkh')});
+const gen=CodeMirror(document.getElementById('genBody'),{mode:'text/x-mssql',lineWrapping:true,readOnly:true});
+let current='dmkh';const saved={};
+function refresh(){
+  const on=split(current);
+  document.getElementById('per').style.visibility=on?'':'hidden';
+  document.getElementById('gen').classList.toggle('on',on);
+  if(on){gen.setValue(build(cm.getValue(),current));gen.refresh()}
+  cm.refresh();
+}
+function hint(editor){
+  const c=editor.getCursor(),word=editor.getLine(c.line).slice(0,c.ch).match(/[A-Za-z0-9_]*$/)[0].toLowerCase();
+  const list=(COLS[current]||[]).map(s=>s.split(' ')).filter(x=>x[0].includes(word)&&x[0]!==word).sort((a,b)=>b[0].startsWith(word)-a[0].startsWith(word))
+    .map(x=>({text:x[0],render:el=>{el.textContent=x[0];const e=document.createElement('em');e.textContent=x[1];el.appendChild(e)}}));
+  return {list,from:CodeMirror.Pos(c.line,c.ch-word.length),to:c};
+}
+const showHint=()=>cm.showHint({hint,completeSingle:false});
+cm.setOption('extraKeys',{'Ctrl-Space':showHint});
+cm.on('inputRead',(e,change)=>{if(/[A-Za-z_]$/.test(change.text.join('')))showHint()});
+cm.on('changes',refresh);
+[fromBox,toBox].forEach(b=>b.oninput=refresh);
+table.addEventListener('blur',()=>{
+  if(table.value===current)return;
+  saved[current]=cm.getValue();current=table.value;
+  cm.setValue(saved[current]||template(current));refresh();cm.focus();
+});
+document.getElementById('genHead').onclick=e=>{
+  if(e.target.id==='genCopy')return navigator.clipboard.writeText(gen.getValue());
+  const shut=document.getElementById('gen').classList.toggle('shut');
+  document.getElementById('genArrow').textContent=shut?'▸':'▾';refresh();
+};
+if(location.hash==='#split'){table.value=current='r00$000000';cm.setValue(template(current)+" AND ma_ct = 'HDA'")}
+refresh();
+</script></body></html>

@@ -18,6 +18,7 @@ function fboIsFileTreeContext(contextValue) {
     return contextValue === "file" || contextValue === "file_f";
 }
 
+const { groupPanelItems, onDidChangeGroupPanels } = require("./GroupPanels");
 const app_dataChecker = require("./AppDataPathHelper");
 const OpenBrowser = require("./BrowserHandle/OpenBrowser");
 const DBStatusBarManager = require("../DBQuery/dbBar");
@@ -1282,6 +1283,8 @@ class TreeFileProvider extends TreeHelper {
     }
 
     async getChildren(element) {
+        // màn webview mở/đóng thì vẽ lại cây
+        this._panelWatcher ||= onDidChangeGroupPanels(() => this.refreshEvent.fire());
         if (!this._isInitialized && !element) {
             return [];
         }
@@ -1292,7 +1295,10 @@ class TreeFileProvider extends TreeHelper {
         }
         const label = fboTreeLabel(element.label);
         const raw = this.treeData.get(label) || [];
-        return this._applyGroupQuickFilterFlat(label, this._applyTreeFilterToFlatFileItems(raw));
+        return [
+            ...groupPanelItems(element.resourceUri && element.resourceUri.fsPath),
+            ...this._applyGroupQuickFilterFlat(label, this._applyTreeFilterToFlatFileItems(raw))
+        ];
     }
 
     getParent(element) {
@@ -1361,6 +1367,7 @@ class TreeFileProvider extends TreeHelper {
 
         if (!uriList) return;
         dataTransfer.set(this.typeDr, new vscode.DataTransferItem(uriList));
+        dataTransfer.set("text/plain", new vscode.DataTransferItem(uriList));
     }
 
     async handleDrop(target, dataTransfer, token) {
