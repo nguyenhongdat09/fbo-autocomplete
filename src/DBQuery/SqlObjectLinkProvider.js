@@ -292,7 +292,9 @@ class SqlObjectLinkProvider {
             link.target = vscode.Uri.parse(
                 `command:fbo-autocomplete.openSqlObjectTemp?${encodeURIComponent(JSON.stringify([object_name]))}`
             );
-            link.tooltip = `Ctrl+Click: tạo file .sql temp cho ${type_label} '${object_name}'`;
+            const action = vscode.workspace.getConfiguration("fbo-autocomplete").get("enableUpdatePackage", false)
+                ? "mở ở tab Query" : "tạo file .sql temp cho";
+            link.tooltip = `Ctrl+Click: ${action} ${type_label} '${object_name}'`;
         } catch (err) {
             const errObj = /** @type {any} */ (err);
             console.error("[FBO sqlObjectLink] resolve error:", errObj && errObj.message);
@@ -343,7 +345,9 @@ class SqlObjectLinkProvider {
             md.supportThemeIcons = true;
             md.isTrusted = true;
             md.appendMarkdown(`$(database) **${type_label}** \`${info.name}\`\n\n`);
-            md.appendMarkdown(`[$(new-file) Tạo file .sql temp](command:fbo-autocomplete.openSqlObjectTemp?${args} "Tạo file .sql temp chứa definition (ALTER) của object này")\n\n`);
+            const label = vscode.workspace.getConfiguration("fbo-autocomplete").get("enableUpdatePackage", false)
+                ? "Mở ở tab Query" : "Tạo file .sql temp";
+            md.appendMarkdown(`[$(new-file) ${label}](command:fbo-autocomplete.openSqlObjectTemp?${args} "${label}: definition (ALTER) của object này")\n\n`);
             md.appendMarkdown(`*Hoặc Ctrl+Click vào tên object.*`);
             return new vscode.Hover(md, info.range);
         } catch (err) {
@@ -360,13 +364,6 @@ class SqlObjectLinkProvider {
     async openObjectToSqlTemp(arg) {
         const object_name = typeof arg === "string" ? arg : (arg && arg.objectName);
         if (!object_name) return;
-
-        const config = vscode.workspace.getConfiguration("fbo-autocomplete");
-        const folder_path = config.get("sqlTempFolder");
-        if (!folder_path) {
-            vscode.window.showErrorMessage(`Chưa cấu hình đường dẫn thư mục tạo file .sql. Vui lòng cấu hình 'fbo-autocomplete.sqlTempFolder' trong Settings.`);
-            return;
-        }
 
         const type = await this._resolveType(object_name);
         if (!type) {
@@ -391,6 +388,14 @@ class SqlObjectLinkProvider {
         }
         content = this._peek._transformDefinitionForAlter(type, content);
 
+        if (this._openInQueryTab(object_name, content)) return;
+
+        const folder_path = vscode.workspace.getConfiguration("fbo-autocomplete").get("sqlTempFolder");
+        if (!folder_path) {
+            vscode.window.showErrorMessage(`Chưa cấu hình đường dẫn thư mục tạo file .sql. Vui lòng cấu hình 'fbo-autocomplete.sqlTempFolder' trong Settings.`);
+            return;
+        }
+
         const is_antigravity = isAntigravityIde();
         const target_folder = resolveSqlTempFolder(folder_path, is_antigravity);
         if (!is_antigravity && !fs.existsSync(target_folder)) {
@@ -403,6 +408,22 @@ class SqlObjectLinkProvider {
         const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
         await vscode.window.showTextDocument(doc);
         vscode.window.showInformationMessage(`Đã tạo file ${fileName}`);
+    }
+
+    /**
+     * Bật Update Package thì đưa script sang tab Query của màn Menu dự án đang chọn DB.
+     * @returns {boolean} false khi tắt tùy chọn hoặc không xác định được dự án (khi đó tạo file .sql).
+     */
+    _openInQueryTab(name, text) {
+        if (!vscode.workspace.getConfiguration("fbo-autocomplete").get("enableUpdatePackage", false)) return false;
+        /** @type {any} */
+        const db_status = DBStatusBarManager.current;
+        const info = db_status && db_status.dbInfoSelected;
+        const root = info && db_status.groupItems?.get(info.groupLabel)?.resourceUri?.fsPath;
+        if (!root || !this._context) return false;
+
+        require("../HandleMenu").openQueryScript(this._context, info.groupLabel, root, { name, db: info.dbType, text });
+        return true;
     }
 
     /**

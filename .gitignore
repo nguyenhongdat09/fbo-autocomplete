@@ -9,6 +9,9 @@ node_modules
 package.json.__fbo_writing__
 package-lock.json.__fbo_packaging__
 
+# build-fast.js — thư mục đóng gói tạm
+.pack/
+
 # Key máy dev — không commit / không đóng gói nhầm
 src/Database/extensionKey.dat
 

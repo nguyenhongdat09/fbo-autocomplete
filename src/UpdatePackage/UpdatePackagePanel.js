@@ -5,7 +5,7 @@ const { spawn } = require("child_process");
 
 const { resolveProjectFromConfigDb } = require("./ConfigDbService");
 const { listUpdateFiles, listOutputFolders, loadUpdFile, saveUpdFile, parseUpdateEntryName } = require("./UpdateFilesService");
-const { scanProjectFiles, buildFileGroups, resolvePastedFiles } = require("./UpdateFileScanner");
+const { scanProjectFiles, buildFileGroups, parseBulkPasteTokens, resolvePastedFiles, findFilesByTokensAsync } = require("./UpdateFileScanner");
 const {
     loadProjectDbConnections,
     listSqlObjects,
@@ -14,7 +14,7 @@ const {
 } = require("./UpdateSqlService");
 const { listMenuCommands } = require("./UpdateMenuService");
 const { analyzeMenuForUpdate, findMenusByFile } = require("./UpdateMenuAnalyzer");
-const { createUpdatePackage, buildOutputFolderName, buildDeclareSql } = require("./UpdateBuilderService");
+const { createUpdatePackage, buildOutputFolderName, buildDeclareSql, zipUpdateFolder } = require("./UpdateBuilderService");
 const { createSqlTempFile, resolveSqlTempFolder } = require("../Utils/sqlTempFile");
 const SqlObjectLinkProvider = require("../DBQuery/SqlObjectLinkProvider");
 const { addGroupPanel } = require("../TreeFile/GroupPanels");
@@ -38,6 +38,33 @@ function openInExplorer(targetPath) {
 }
 
 class UpdatePackagePanel {
+    /** Thư mục update ứng với ô "Save To Dir" và yêu cầu đang nhập. */
+    _outputFolderOf(msg) {
+        const info = this._projectInfo || {};
+        const { updateUser } = this._getSettings();
+        const saveToDir = String(msg.saveToDir || info.updateDir || "").trim();
+        const folderName = buildOutputFolderName(
+            info.maDaUpdate || "UPDATE",
+            info.currDept || "FSD",
+            updateUser || info.currUser || "",
+            msg.memo || ""
+        );
+        return { saveToDir, folderName, folder: saveToDir ? path.join(saveToDir, folderName) : "" };
+    }
+
+    /** Nén thư mục update rồi mở Explorer chọn sẵn file zip. */
+    async _zipAndReveal(folder) {
+        try {
+            const zipPath = await zipUpdateFolder(folder);
+            await vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(zipPath));
+            this._post({ type: "zipDone", payload: { message: `Đã nén ${path.basename(zipPath)}` } });
+        } catch (e) {
+            // thông báo của VS Code vẫn thấy được khi màn Update đã đóng
+            vscode.window.showErrorMessage(`Lỗi Zip: ${e.message}`);
+            this._post({ type: "zipDone", payload: { message: `Lỗi Zip: ${e.message}` } });
+        }
+    }
+
     static async refreshAllOpenPanels() {
         for (const panel of _panels.values()) {
             await panel.refreshSettingsAndHistory();
@@ -566,68 +593,97 @@ class UpdatePackagePanel {
             }
 
             case "resolveBulkPaste": {
-                // Pass 1 (O(1), ~5ms): thử khớp trực tiếp bằng đường dẫn tuyệt đối / tương đối trước — không cần quét cả thư mục!
-                const pass1 = resolvePastedFiles(
-                    this._currentSourceRoot,
-                    msg.rawText || "",
-                    this._filesLoaded ? this._allFiles : null
-                );
-                const matched = [...pass1.matched];
-                let remaining = pass1.notFound || [];
+                const matched = [];
+                let remaining = [];
+                let timedOut = false;
+                let errorMsg = "";
 
-                // Pass 2: nếu còn dòng chưa khớp -> đối chiếu SQL objects (App & Sys)
-                if (remaining.length > 0) {
-                    if (!this._sqlLoaded) {
-                        await this._loadDbAndSqlAsync();
+                const isSqlCandidate = (tok) => {
+                    const s = String(tok || "").trim();
+                    if (!s || /[\\/*?]/.test(s)) return false;
+                    // Bỏ qua nếu kết thúc bằng đuôi file web/tài liệu phổ biến
+                    if (/\.(xml|f|ashx|aspx|js|css|xlsx|xls|frx|dll|ent|txt|html|htm|cs|config|png|jpg|jpeg|gif|svg|rdlc|rpt|json|sql|xm)$/i.test(s)) {
+                        return false;
                     }
-                    const sqlMap = new Map();
-                    for (const g of this._sqlGroups || []) {
-                        const kind = g.db === "Sys" ? "SQL_SYS" : "SQL_APP";
-                        for (const it of g.items || []) {
-                            const key = String(it.name || "").toLowerCase();
-                            if (!sqlMap.has(key)) sqlMap.set(key, []);
-                            sqlMap.get(key).push({ kind, badge: g.kind, label: it.name });
+                    return true;
+                };
+
+                try {
+                    // Pass 1 (O(1), ~5ms): thử khớp trực tiếp bằng đường dẫn tuyệt đối / tương đối trước — không cần quét cả thư mục!
+                    const pass1 = resolvePastedFiles(
+                        this._currentSourceRoot,
+                        msg.rawText || "",
+                        this._filesLoaded ? this._allFiles : null
+                    );
+                    matched.push(...(pass1.matched || []));
+                    remaining = pass1.notFound || [];
+
+                    // Pass 2: nếu còn token có dạng SQL object -> đối chiếu SQL objects (App & Sys)
+                    if (remaining.length > 0 && remaining.some(isSqlCandidate)) {
+                        if (!this._sqlLoaded) {
+                            await this._loadDbAndSqlAsync();
                         }
-                    }
-
-                    const stillNotFound = [];
-                    const seenSql = new Set();
-                    for (const rawLine of remaining) {
-                        const tokens = String(rawLine || "").split(",").map(s => s.trim()).filter(Boolean);
-                        for (const tok of tokens) {
-                            let clean = tok
-                                .replace(/^(store|proc|procedure|function|func|view|trigger|sql\s*\[[^\]]+\]\s*\w*)\s*:\s*/i, "")
-                                .replace(/\s*\((create|alter)\)\s*$/i, "")
-                                .replace(/^\[?dbo\]?\./i, "")
-                                .replace(/^\[|\]$/g, "")
-                                .trim();
-                            const hits = sqlMap.get(clean.toLowerCase());
-                            if (hits && hits.length > 0) {
-                                for (const h of hits) {
-                                    const sk = `${h.kind}|${h.label.toLowerCase()}`;
-                                    if (!seenSql.has(sk)) {
-                                        seenSql.add(sk);
-                                        matched.push(h);
-                                    }
-                                }
-                            } else {
-                                stillNotFound.push(tok);
+                        const sqlMap = new Map();
+                        for (const g of this._sqlGroups || []) {
+                            const kind = g.db === "Sys" ? "SQL_SYS" : "SQL_APP";
+                            for (const it of g.items || []) {
+                                const key = String(it.name || "").toLowerCase();
+                                if (!sqlMap.has(key)) sqlMap.set(key, []);
+                                sqlMap.get(key).push({ kind, badge: g.kind, label: it.name });
                             }
                         }
+
+                        const stillNotFound = [];
+                        const seenSql = new Set();
+                        for (const rawLine of remaining) {
+                            const tokens = parseBulkPasteTokens(rawLine);
+                            for (const tok of tokens) {
+                                if (!isSqlCandidate(tok)) {
+                                    stillNotFound.push(tok);
+                                    continue;
+                                }
+                                const clean = tok
+                                    .replace(/^(store|proc|procedure|function|func|view|trigger|sql\s*\[[^\]]+\]\s*\w*)\s*:\s*/i, "")
+                                    .replace(/\s*\((create|alter)\)\s*$/i, "")
+                                    .replace(/^\[?dbo\]?\./i, "")
+                                    .replace(/^\[|\]$/g, "")
+                                    .trim();
+                                const hits = sqlMap.get(clean.toLowerCase());
+                                if (hits && hits.length > 0) {
+                                    for (const h of hits) {
+                                        const sk = `${h.kind}|${h.label.toLowerCase()}`;
+                                        if (!seenSql.has(sk)) {
+                                            seenSql.add(sk);
+                                            matched.push(h);
+                                        }
+                                    }
+                                } else {
+                                    stillNotFound.push(tok);
+                                }
+                            }
+                        }
+                        remaining = stillNotFound;
                     }
-                    remaining = stillNotFound;
-                }
 
-                // Pass 3: chỉ khi vẫn còn tên file ngắn / wildcard chưa tìm ra mới quét toàn bộ thư mục
-                if (remaining.length > 0 && !this._filesLoaded) {
-                    this._allFiles = scanProjectFiles(this._currentSourceRoot);
-                    this._filesLoaded = true;
-                    const pass3 = resolvePastedFiles(this._currentSourceRoot, remaining.join("\n"), this._allFiles);
-                    matched.push(...pass3.matched);
-                    remaining = pass3.notFound;
+                    // Pass 3: chỉ khi vẫn còn token chưa tìm ra và chưa load index -> tìm async không statSync có giới hạn thời gian
+                    if (remaining.length > 0 && !this._filesLoaded && this._currentSourceRoot) {
+                        const pass3 = await findFilesByTokensAsync(this._currentSourceRoot, remaining, {
+                            timeoutMs: 8000,
+                            maxDirs: 3000,
+                            concurrency: 8
+                        });
+                        matched.push(...(pass3.matched || []));
+                        remaining = pass3.notFound || [];
+                        timedOut = !!pass3.timedOut;
+                    }
+                } catch (e) {
+                    errorMsg = e && e.message ? e.message : String(e);
+                } finally {
+                    this._post({
+                        type: "bulkPasteResolved",
+                        payload: { matched, notFound: remaining, timedOut, error: errorMsg }
+                    });
                 }
-
-                this._post({ type: "bulkPasteResolved", payload: { matched, notFound: remaining } });
                 break;
             }
 
@@ -793,9 +849,11 @@ class UpdatePackagePanel {
                     const warnNote = res.warnings.length > 0 ? ` (${res.warnings.length} cảnh báo)` : "";
                     vscode.window.showInformationMessage(
                         `Đã tạo Update & copy đường dẫn: ${path.basename(res.outputFolder)} (${res.copiedFiles} Files, ${res.appObjCount + res.sysObjCount} SQL, ${res.appDataCount + res.sysDataCount} Data)${warnNote}`,
-                        openBtn
+                        openBtn,
+                        "Zip"
                     ).then(sel => {
                         if (sel === openBtn) openInExplorer(res.outputFolder);
+                        else if (sel === "Zip") void this._zipAndReveal(res.outputFolder);
                     });
                 } catch (e) {
                     this._post({ type: "createUpdateDone", payload: { ok: false, error: e.message } });
@@ -804,17 +862,26 @@ class UpdatePackagePanel {
                 break;
             }
 
+            case "checkOutputFolder": {
+                const { folder } = this._outputFolderOf(msg);
+                const exists = !!folder && await fs.promises.access(folder).then(() => true, () => false);
+                this._post({ type: "outputFolderState", payload: { memo: msg.memo || "", exists } });
+                break;
+            }
+
+            case "zipOutputFolder": {
+                const { folder, folderName } = this._outputFolderOf(msg);
+                if (!folder || !fs.existsSync(folder)) {
+                    const message = `Lỗi Zip: chưa có thư mục ${folderName}, bấm Create Update trước.`;
+                    this._post({ type: "zipDone", payload: { message } });
+                    break;
+                }
+                await this._zipAndReveal(folder);
+                break;
+            }
+
             case "deleteOutputFolder": {
-                const { updateUser } = this._getSettings();
-                const userTag = updateUser || (this._projectInfo && this._projectInfo.currUser) || "";
-                const saveToDir = String(msg.saveToDir || (this._projectInfo && this._projectInfo.updateDir) || "").trim();
-                const folderName = buildOutputFolderName(
-                    (this._projectInfo && this._projectInfo.maDaUpdate) || "UPDATE",
-                    (this._projectInfo && this._projectInfo.currDept) || "FSD",
-                    userTag,
-                    msg.memo || ""
-                );
-                const targetFolder = saveToDir && folderName ? path.join(saveToDir, folderName) : "";
+                const { saveToDir, folderName, folder: targetFolder } = this._outputFolderOf(msg);
                 if (!targetFolder || !fs.existsSync(targetFolder)) {
                     this._post({ type: "toast", payload: { message: `Thư mục chưa tồn tại: ${folderName || "(trống)"}` } });
                     break;

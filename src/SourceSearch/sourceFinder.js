@@ -34,6 +34,24 @@ function guessVersion(versions, ...hints) {
     return "";
 }
 
+const STANDARD = /^FBOR2SP[\d.]+$/i;
+
+/** Các bản chuẩn liền trước bản đang xét, gần nhất đứng đầu; versions đã xếp mới nhất lên trên. */
+function olderVersions(versions, current, max = 5) {
+    const standard = versions.filter(v => STANDARD.test(v));
+    const at = standard.indexOf(current);
+    return at < 0 ? [] : standard.slice(at + 1, at + 1 + max);
+}
+
+/** Lùi dần từng phiên bản, dừng ở bản đầu tiên có file khớp. */
+async function searchOlder(root, versions, current, pattern) {
+    for (const version of olderVersions(versions, current)) {
+        const files = await searchSource(path.join(root, version), pattern);
+        if (files.length) return { version, files };
+    }
+    return null;
+}
+
 /** "SV*" khớp tên file .xml; mẫu có phần mở rộng thì khớp cả tên file. */
 function toMatcher(pattern) {
     const text = String(pattern || "").trim();
@@ -46,7 +64,14 @@ async function searchSource(versionDir, pattern) {
     const matcher = toMatcher(pattern);
     const out = [];
     async function walk(dir) {
-        const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+        let entries;
+        try {
+            entries = await fs.promises.readdir(dir, { withFileTypes: true });
+        } catch (err) {
+            // phiên bản không có App_Data thì coi như không có source
+            if (err.code === "ENOENT") return;
+            throw err;
+        }
         await Promise.all(entries.map(e => {
             const full = path.join(dir, e.name);
             if (e.isDirectory()) return walk(full);
@@ -58,4 +83,4 @@ async function searchSource(versionDir, pattern) {
     return out.sort((a, b) => path.dirname(a).localeCompare(path.dirname(b)) || a.localeCompare(b));
 }
 
-module.exports = { listVersions, guessVersion, toMatcher, searchSource };
+module.exports = { listVersions, guessVersion, toMatcher, searchSource, olderVersions, searchOlder };

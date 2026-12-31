@@ -22,6 +22,8 @@ node_modules/rocksdb/build/**
 .cursor/**
 scripts/**
 build-package.js
+build-fast.js
+.pack/**
 debug.log
 PivotExcel/**
 *.vsix

@@ -11,12 +11,15 @@ const css = String.raw`
 .work:not(.query) .qview{display:none}
 .work.query>.left,.work.query .right>:not(.qview){display:none!important}
 .qview{flex:1;min-height:0;display:flex;flex-direction:column}
-.qbar{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border)}
+.qbar{display:flex;align-items:center;gap:8px;min-height:45px;padding:6px 12px 6px 10px;border-bottom:1px solid var(--border)}
+.qrun{display:grid;place-items:center;width:30px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--green);cursor:pointer}
+.qrun svg{width:16px;height:16px}.qrun:hover{background:var(--hover)}.qrun:disabled{color:var(--dim);opacity:.5;cursor:default}
+.qsep{width:1px;height:18px;background:var(--border2);margin-right:2px}
 .qcombo{position:relative;width:340px;max-width:50%}
-.qcombo input{width:100%;height:34px;padding:0 12px 0 32px;background:var(--input);border:1px solid var(--border2);border-radius:8px;font:600 13px var(--mono);color:var(--bright);outline:0}
+.qcombo input{width:100%;height:30px;padding:0 12px 0 32px;background:var(--input);border:1px solid var(--border2);border-radius:8px;font:600 13px var(--mono);color:var(--bright);outline:0}
 .qcombo input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--sel)}
-.qcombo>i{position:absolute;left:11px;top:7px;font-style:normal;color:var(--dim)}
-.qdrop{position:absolute;z-index:8;top:39px;left:0;right:0;max-height:300px;overflow:auto;padding:4px;background:var(--elev);border:1px solid var(--border2);border-radius:9px;box-shadow:0 18px 40px rgba(0,0,0,.45);display:none}
+.qcombo>i{position:absolute;left:11px;top:5px;font-style:normal;color:var(--dim)}
+.qdrop{position:absolute;z-index:8;top:35px;left:0;right:0;max-height:300px;overflow:auto;padding:4px;background:var(--elev);border:1px solid var(--border2);border-radius:9px;box-shadow:0 18px 40px rgba(0,0,0,.45);display:none}
 .qdrop.on{display:block}
 .qopt{display:flex;align-items:center;gap:10px;height:28px;padding:0 10px;border-radius:6px;cursor:pointer;font:12.5px var(--mono);color:var(--bright);white-space:nowrap}
 .qopt.sel{background:var(--sel)}.qopt mark{background:none;color:var(--accent);font-weight:700}
@@ -30,14 +33,12 @@ const css = String.raw`
 .CodeMirror-lines{padding:10px 0}.CodeMirror pre.CodeMirror-line,.CodeMirror pre.CodeMirror-line-like{padding:0 16px}
 .CodeMirror-cursor{border-left-color:var(--bright)}
 .CodeMirror-selected,.CodeMirror-focused .CodeMirror-selected{background:rgba(79,141,247,.3)}
-.cm-s-default .cm-keyword{color:#569CD6}.cm-s-default .cm-builtin{color:#4EC9B0}.cm-s-default .cm-string{color:#E08A6D}
-.cm-s-default .cm-number{color:#B5CEA8}.cm-s-default .cm-comment{color:#6A9955;font-style:italic}
-.cm-s-default .cm-operator,.cm-s-default .cm-bracket,.cm-s-default .cm-punctuation{color:var(--muted)}
-.cm-s-default .cm-variable-2{color:#9CDCFE}.cm-s-default .cm-atom{color:#C586C0}
-[data-theme=light] .cm-s-default .cm-keyword{color:#0000FF}[data-theme=light] .cm-s-default .cm-builtin{color:#267F99}
-[data-theme=light] .cm-s-default .cm-string{color:#A31515}[data-theme=light] .cm-s-default .cm-number{color:#098658}
-[data-theme=light] .cm-s-default .cm-comment{color:#008000}[data-theme=light] .cm-s-default .cm-variable-2{color:#001080}
-[data-theme=light] .cm-s-default .cm-atom{color:#AF00DB}
+/* cùng bộ màu với tab SQL: từ khóa, chuỗi, ghi chú; còn lại là màu chữ */
+.cm-s-default .cm-keyword,.cm-s-default .cm-type,.cm-s-default .cm-builtin,.cm-s-default .cm-atom{color:var(--accent)}
+.cm-s-default .cm-string{color:var(--amber)}
+.cm-s-default .cm-comment{color:var(--dim);font-style:italic}
+.cm-s-default .cm-number,.cm-s-default .cm-variable-2,.cm-s-default .cm-bracket{color:var(--text)}
+.cm-s-default .cm-operator,.cm-s-default .cm-punctuation{color:var(--muted)}
 .CodeMirror-hints{background:var(--elev);border:1px solid var(--border2);border-radius:8px;padding:4px;min-width:230px;box-shadow:0 14px 34px rgba(0,0,0,.45);font:12.5px var(--mono);z-index:20}
 li.CodeMirror-hint{color:var(--bright);padding:4px 10px;border-radius:5px}
 li.CodeMirror-hint em{float:right;margin-left:22px;font-style:normal;font-size:11px;color:var(--dim)}
@@ -47,28 +48,36 @@ li.CodeMirror-hint-active{background:var(--sel);color:var(--bright)}
 .qgenbody{height:230px;max-height:35vh;position:relative;border-top:1px solid var(--border);opacity:.85}
 .qgen.shut .qgenbody{display:none}
 .qfoot{display:flex;flex-wrap:wrap;gap:16px;padding:6px 16px;border-top:1px solid var(--border);font-size:11px;color:var(--dim)}
+.qkeys{margin-left:auto;cursor:help;text-decoration:underline dotted}
 .qfoot kbd{font:10.5px var(--mono);color:var(--muted);border:1px solid var(--border2);border-radius:4px;padding:0 5px;margin-right:5px}
 `;
 
 const right = String.raw`<div class="qview">
   <div class="qbar">
+    <button type="button" class="qrun" id="qRun" title="Chạy (F5)" aria-label="Chạy"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"/></svg></button>
+    <i class="qsep"></i>
     <div class="qcombo"><i>⌕</i><input id="qTable" spellcheck="false" autocomplete="off" placeholder="Tìm bảng, view…"><div class="qdrop" id="qDrop"></div></div>
     <span class="badge hide" id="qDb"></span>
+    <div class="qdbs qonly" id="qDbs" title="Database chạy câu lệnh"><button type="button" data-db="app">App</button><button type="button" data-db="sys">Sys</button></div>
     <span class="qper hide" id="qPer"><input id="qFrom" maxlength="7" placeholder="mm/yyyy">→<input id="qTo" maxlength="7" placeholder="mm/yyyy"></span>
+    <i class="qsep qonly"></i>
+    <div class="qtools qonly">
+      <button type="button" class="qtool" id="qFormat" title="Format SQL (Shift+Alt+F)" aria-label="Format SQL"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 2.5 7.8 6.2 11.5 7.5 7.8 8.8 6.5 12.5 5.2 8.8 1.5 7.5 5.2 6.2zM12.2 9.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7zM12.5 1.5l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5z"/></svg></button>
+      <button type="button" class="qtool" id="qWrap" title="Tự xuống dòng (Alt+Z)" aria-label="Tự xuống dòng" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h12M2 8h9.5a2.25 2.25 0 0 1 0 4.500H8M9.800 10.700 8 12.500l1.800 1.800M2 12.500h3.500"/></svg></button>
+      <button type="button" class="qtool" id="qClear" title="Xóa nội dung (Ctrl+Z để hoàn tác)" aria-label="Xóa nội dung"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.500 2.500 14 7l-6.500 6.500H5L2 10.500zM5.500 6.500 10 11M7.500 13.500H14"/></svg></button>
+    </div>
     <span class="note" id="qNote"></span><span class="sp"></span>
-    <button type="button" class="btn ghost qonly" id="qFormat" title="Format SQL (Shift+Alt+F)">≡ Format</button>
     <label class="switch" title="Viết query tự do"><input type="checkbox" id="qFree"><i></i>Tự do</label>
-    <button type="button" class="btn primary qrun" id="qRun" title="Chạy (F5)" aria-label="Chạy">▶</button>
   </div>
   <div class="qedit" id="qEdit"></div>
   <div class="qgen" id="qGen"><header id="qGenHead"><span id="qArrow">▾</span>SQL sẽ chạy <span class="note">tự sinh từ câu ở trên</span><span class="sp"></span><button type="button" class="btn ghost" id="qCopy">Copy</button></header><div class="qgenbody" id="qGenBody"></div></div>
-  <div class="qfoot"><span><kbd>F5</kbd>chạy, bôi đen thì chạy phần bôi đen</span><span><kbd>Tab</kbd>nhận gợi ý</span><span><kbd>Ctrl Space</kbd>mở gợi ý</span><span class="qonly"><kbd>Ctrl /</kbd>comment</span><span class="qonly"><kbd>Ctrl F</kbd>tìm</span><span class="qonly"><kbd>Ctrl H</kbd>thay thế</span><span class="qonly"><kbd>Ctrl G</kbd>tới dòng</span><span class="qonly"><kbd>Ctrl Shift U</kbd>HOA/thường</span><span class="qonly" title="ssf, st, sc, sw, ij, lj, gb, ob, upd, ins, del, ife, bt, cte, rn"><kbd>ssf st ij upd…</kbd>snippet</span></div>
+  <div class="qfoot"><span><kbd>F5</kbd>chạy, bôi đen thì chạy phần bôi đen</span><span><kbd>Ctrl Space</kbd>gợi ý</span><span class="qonly qkeys" title="Tab: nhận gợi ý&#10;Ctrl /: comment&#10;Ctrl F: tìm&#10;Ctrl H: thay thế&#10;Ctrl G: tới dòng&#10;Alt Z: tự xuống dòng&#10;Shift Alt F: format&#10;Ctrl Shift U: HOA/thường&#10;Snippet: ssf st sc sw ij lj gb ob upd ins del ife bt cte rn">Phím tắt khác</span></div>
 </div>`;
 
 // dùng $, esc, post, toast, setMode của script chính
 const script = String.raw`
 let qTables=null,qRecent=[],qList=[],qAt=0,qInfo={name:'',db:'',columns:[],keys:[],periods:[],seq:0};
-let qCm=null,qGenCm=null,qLoading=false;
+let qCm=null,qGenCm=null,qLoading=false,qAutoRun=false;
 const qSaved={};
 const mmyyyy=p=>p.slice(4)+'/'+p.slice(0,4);
 const toPeriod=s=>{const m=s.trim().match(/^(\d{1,2})\/(\d{4})$/);return m&&+m[1]>=1&&+m[1]<=12?m[2]+m[1].padStart(2,'0'):''};
@@ -78,13 +87,19 @@ const template=()=>'SELECT *\nFROM '+qInfo.name+'\nWHERE '+(qInfo.keys.length?qI
 
 function initQuery(){
   if(qCm)return;
+  // mode mssql không coi kiểu ngày là kiểu dữ liệu nên bị lệch màu với INT, VARCHAR…
+  Object.assign(CodeMirror.mimeModes['text/x-mssql'].builtin,{date:true,datetime:true,datetime2:true,smalldatetime:true,datetimeoffset:true,time:true});
+  'end procedure function case when then else if while return returns output try catch tran transaction commit rollback'
+    .split(' ').forEach(w=>CodeMirror.mimeModes['text/x-mssql'].keywords[w]=true);
   qCm=CodeMirror($('qEdit'),{mode:'text/x-mssql',lineWrapping:true});
   qGenCm=CodeMirror($('qGenBody'),{mode:'text/x-mssql',lineWrapping:true,readOnly:true});
   qCm.setOption('extraKeys',{'Ctrl-Space':columnHint});
+  initLinks();
+  initGutterSelect();
   qCm.on('inputRead',(e,change)=>{if(qFree)freeInput(change);else if(/[A-Za-z_]$/.test(change.text.join('')))columnHint()});
   // chế độ tự do không đọc lại cả văn bản sau mỗi phím
-  qCm.on('changes',()=>{if(qFree)freeSave();else drawQuery()});
-  qCm.on('blur',()=>{if(qFree)freeSave(true)});
+  qCm.on('changes',()=>{if(!qFree)drawQuery()});
+  setFree(true);
 }
 function columnHint(){
   qCm.showHint({completeSingle:false,hint:editor=>{
@@ -100,11 +115,15 @@ function showQuery(){
   if(!qTables)post('tables');
   setTimeout(()=>{qCm.refresh();qGenCm.refresh()},0);
 }
-function openQuery(name,db){
+function openQuery(name,db,autoRun){
   setMode('query');
   setFree(false);
   $('qTable').value=name;
-  if(name===qInfo.name&&(!db||db===qInfo.db)&&qInfo.columns.length)return;
+  qAutoRun=!!autoRun;
+  if(name===qInfo.name&&(!db||db===qInfo.db)&&qInfo.columns.length){
+    if(qAutoRun){qAutoRun=false;runQuery()}
+    return;
+  }
   if(qInfo.columns.length)qSaved[qKey()]=qCm.getValue();
   qInfo={name,db:db||'',columns:[],keys:[],periods:[],seq:qInfo.seq+1};
   qLoading=true;qCm.setValue('');
@@ -115,13 +134,14 @@ function onTableInfo(msg){
   // bảng về trễ sau khi đã bật tự do thì tắt tự do để điền vào đúng editor
   setFree(false);
   qLoading=false;
-  if(msg.error){drawQuery();return toast(msg.error)}
+  if(msg.error){qAutoRun=false;drawQuery();return toast(msg.error)}
   Object.assign(qInfo,{db:msg.db,columns:msg.columns,keys:msg.keys,periods:msg.periods});
   qRecent=msg.recent;
   const p=qInfo.periods;
   $('qFrom').value=p.length?mmyyyy(p[0]):'';$('qTo').value=p.length?mmyyyy(p[p.length-1]):'';
   qCm.setValue(qSaved[qKey()]||template());
   qCm.setCursor(qCm.lineCount(),0);qCm.focus();
+  if(qAutoRun){qAutoRun=false;drawQuery();runQuery()}
 }
 // bảng tách: người dùng viết như bảng thường, chỗ tên bảng thay bằng UNION ALL các kỳ trong chuỗi dynamic
 function buildSql(text){
@@ -204,7 +224,7 @@ $('qTable').oninput=()=>openDrop();
 $('qTable').onblur=()=>{$('qDrop').classList.remove('on');$('qTable').value=qInfo.name};
 $('qTable').onkeydown=e=>{
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();qAt=Math.max(0,Math.min(qList.length-1,qAt+(e.key==='ArrowDown'?1:-1)));drawDrop()}
-  else if(e.key==='Enter'&&!e.ctrlKey){e.preventDefault();takeTable(qAt)}
+  else if((e.key==='Enter'&&!e.ctrlKey)||(e.key==='Tab'&&!e.shiftKey&&$('qDrop').classList.contains('on'))){e.preventDefault();takeTable(qAt)}
   else if(e.key==='Escape')$('qTable').blur();
 };
 $('qDrop').onmousedown=e=>{e.preventDefault();const o=e.target.closest('.qopt');if(o&&o.dataset.i)takeTable(+o.dataset.i)};

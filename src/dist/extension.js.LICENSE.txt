@@ -59,9 +59,13 @@
 
 /*! crc32.js (C) 2014-present SheetJS -- http://sheetjs.com */
 
+/*! https://mths.be/he v1.2.0 by @mathias | MIT license */
+
 /*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE */
 
 /*! safe-buffer. MIT License. Feross Aboukhadijeh <https://feross.org/opensource> */
+
+/*!*/
 
 /**
  * @copyright (c) 2016, Philipp Thürwächter & Pattrick Hüper

@@ -196,22 +196,55 @@ function buildFileGroups(allFiles, rawQuery, filterChips, maxDays = null, maxRet
     return groups;
 }
 
+const BULK_SKIP_DIRS = new Set([
+    "node_modules", ".git", "obj", ".vs", "structure",
+    "logs", "log", "temp", "tmp", "backup", "backups", "updatefiles", "packages"
+]);
+
+/**
+ * Tách chuỗi user dán vào modal "Dán" theo xuống dòng (\r\n, \n, \r), dấu phẩy (,), chấm phẩy (;), tab (\t).
+ */
+function parseBulkPasteTokens(rawText) {
+    const rawTokens = String(rawText || "")
+        .split(/[\r\n,;\t]+/)
+        .map(l => {
+            let s = l.trim();
+            if (/^file:/i.test(s)) s = s.slice(5).trim();
+            s = s.replace(/^(?:[-•*]|\d+[.)])\s+/, "").trim();
+            s = s.replace(/^["'`]|["'`]$/g, "").trim();
+            if (/^z:[\\/]/i.test(s)) {
+                s = "\\\\172.168.5.14\\CustomerPro\\" + s.slice(3).replace(/\//g, "\\");
+            }
+            return s;
+        })
+        .filter(Boolean);
+
+    const out = [];
+    const seen = new Set();
+    for (const t of rawTokens) {
+        const k = t.toLowerCase();
+        if (!seen.has(k)) {
+            seen.add(k);
+            out.push(t);
+        }
+    }
+    return out;
+}
+
+function safeIsFile(p) {
+    try {
+        return fs.existsSync(p) && fs.statSync(p).isFile();
+    } catch {
+        return false;
+    }
+}
+
 /**
  * Phân giải danh sách file user dán vào modal "Dán".
  */
 function resolvePastedFiles(sourceRoot, rawText, allFiles) {
     const normRoot = String(sourceRoot || "").trim().replace(/\//g, "\\").replace(/\\+$/, "");
-    const lines = String(rawText || "")
-        .split(/\r\n|\r|\n|,|;/)
-        .map(l => {
-            let s = l.trim();
-            if (/^file:/i.test(s)) s = s.slice(5).trim();
-            if (s.startsWith("- ") || s.startsWith("• ")) s = s.slice(2).trim();
-            s = s.replace(/^["']|["']$/g, "").trim();
-            if (/^z:\\/i.test(s)) s = "\\\\172.168.5.14\\CustomerPro\\" + s.slice(3);
-            return s;
-        })
-        .filter(Boolean);
+    const lines = parseBulkPasteTokens(rawText);
 
     const matched = [];
     const notFound = [];
@@ -220,7 +253,7 @@ function resolvePastedFiles(sourceRoot, rawText, allFiles) {
     for (const line of lines) {
         let hits = [];
         // 1. Đường dẫn tuyệt đối tồn tại trực tiếp
-        if (path.isAbsolute(line) && fs.existsSync(line)) {
+        if (path.isAbsolute(line) && safeIsFile(line)) {
             const rel = normRoot && line.toLowerCase().startsWith(normRoot.toLowerCase() + "\\")
                 ? line.slice(normRoot.length + 1)
                 : path.basename(line);
@@ -228,17 +261,35 @@ function resolvePastedFiles(sourceRoot, rawText, allFiles) {
         } else {
             // 2. Đường dẫn tương đối
             const cleanRel = line.replace(/\//g, "\\").replace(/^\\+/, "");
-            const probes = [
-                path.join(normRoot, cleanRel),
-                path.join(normRoot, "App_Data", cleanRel),
-                path.join(normRoot, "App_Data", "Controllers", cleanRel),
-                path.join(normRoot, "Main", cleanRel),
-                path.join(normRoot, "bin", cleanRel)
-            ];
-            for (const p of probes) {
-                if (fs.existsSync(p) && fs.statSync(p).isFile()) {
-                    hits.push({ rel: path.relative(normRoot, p), full: p });
-                    break;
+            if (normRoot && cleanRel) {
+                const probes = [
+                    path.join(normRoot, cleanRel),
+                    path.join(normRoot, "App_Data", cleanRel),
+                    path.join(normRoot, "App_Data", "Controllers", cleanRel),
+                    path.join(normRoot, "Main", cleanRel),
+                    path.join(normRoot, "AppHandler", cleanRel),
+                    path.join(normRoot, "Handler", cleanRel),
+                    path.join(normRoot, "Script", cleanRel),
+                    path.join(normRoot, "bin", cleanRel)
+                ];
+                if (!cleanRel.includes("\\")) {
+                    probes.push(
+                        path.join(normRoot, "App_Data", "Controllers", "Dir", cleanRel),
+                        path.join(normRoot, "App_Data", "Controllers", "Grid", cleanRel),
+                        path.join(normRoot, "App_Data", "Controllers", "Filter", cleanRel),
+                        path.join(normRoot, "App_Data", "Controllers", "Report", cleanRel),
+                        path.join(normRoot, "App_Data", "Controllers", "Lookup", cleanRel),
+                        path.join(normRoot, "App_Data", "Controllers", "Include", cleanRel),
+                        path.join(normRoot, "App_Data", "Controllers", "Templates", "Excel", cleanRel),
+                        path.join(normRoot, "App_Data", "Controllers", "Templates", "Frx", cleanRel),
+                        path.join(normRoot, "App_Data", "Controllers", "Templates", "Upload", cleanRel)
+                    );
+                }
+                for (const p of probes) {
+                    if (safeIsFile(p)) {
+                        hits.push({ rel: path.relative(normRoot, p), full: p });
+                        break;
+                    }
                 }
             }
             // 3. Quét trong index đã load
@@ -268,9 +319,109 @@ function resolvePastedFiles(sourceRoot, rawText, allFiles) {
     return { matched, notFound };
 }
 
+/**
+ * Tìm file bất đồng bộ theo danh sách token ngắn khi chưa load full index.
+ * Không gọi statSync cho từng file nên nhanh hơn nhiều lần trên thư mục mạng và có giới hạn thời gian để không bị treo.
+ */
+async function findFilesByTokensAsync(sourceRoot, tokens, options = {}) {
+    const normRoot = String(sourceRoot || "").trim().replace(/\//g, "\\").replace(/\\+$/, "");
+    const list = Array.isArray(tokens) ? tokens.filter(Boolean) : [];
+    if (!normRoot || list.length === 0) {
+        return { matched: [], notFound: list, timedOut: false };
+    }
+    try {
+        if (!fs.existsSync(normRoot)) {
+            return { matched: [], notFound: list, timedOut: false };
+        }
+    } catch {
+        return { matched: [], notFound: list, timedOut: false };
+    }
+
+    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 8000;
+    const maxDirs = Number(options.maxDirs) > 0 ? Number(options.maxDirs) : 3000;
+    const concurrency = Number(options.concurrency) > 0 ? Number(options.concurrency) : 8;
+    const deadline = Date.now() + timeoutMs;
+
+    const specs = list.map(tok => {
+        const cleanRel = String(tok).replace(/\//g, "\\").replace(/^\\+/, "");
+        return {
+            tok,
+            cleanRel,
+            explicitXml: cleanRel.toLowerCase().endsWith(".xml"),
+            compiled: compileQuery(cleanRel),
+            hits: []
+        };
+    });
+
+    const queue = [normRoot];
+    let dirCount = 0;
+    let timedOut = false;
+
+    async function scanOneDir(dir) {
+        let entries;
+        try {
+            entries = await fs.promises.readdir(dir, { withFileTypes: true });
+        } catch {
+            return;
+        }
+        for (const e of entries) {
+            const full = path.join(dir, e.name);
+            if (e.isDirectory()) {
+                if (BULK_SKIP_DIRS.has(e.name.toLowerCase())) continue;
+                queue.push(full);
+            } else if (e.isFile()) {
+                if (e.name.toLowerCase().endsWith(".xsd")) continue;
+                const rel = path.relative(normRoot, full);
+                for (const sp of specs) {
+                    if (matchesCompiledQuery(rel, sp.compiled)) {
+                        sp.hits.push({ rel, full });
+                    }
+                }
+            }
+        }
+    }
+
+    while (queue.length > 0) {
+        if (Date.now() > deadline || dirCount >= maxDirs) {
+            timedOut = true;
+            break;
+        }
+        const batch = queue.splice(0, concurrency);
+        dirCount += batch.length;
+        await Promise.all(batch.map(scanOneDir));
+    }
+
+    const matched = [];
+    const notFound = [];
+    const seen = new Set();
+
+    for (const sp of specs) {
+        let hits = sp.hits;
+        if (!sp.explicitXml && hits.length > 1) {
+            hits = filterPreferDotF(hits);
+        }
+        if (hits.length === 0) {
+            notFound.push(sp.tok);
+        } else {
+            for (const h of hits) {
+                const k = h.rel.toLowerCase();
+                if (!seen.has(k)) {
+                    seen.add(k);
+                    const ext = (path.extname(h.rel).replace(/^\./, "") || "FILE").toUpperCase();
+                    matched.push({ kind: "FILE", badge: ext, label: h.rel, fullPath: h.full });
+                }
+            }
+        }
+    }
+
+    return { matched, notFound, timedOut };
+}
+
 module.exports = {
     scanProjectFiles,
     buildFileGroups,
+    parseBulkPasteTokens,
     resolvePastedFiles,
+    findFilesByTokensAsync,
     filterPreferDotF
 };

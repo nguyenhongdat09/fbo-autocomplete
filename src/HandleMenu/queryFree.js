@@ -3,9 +3,17 @@
 
 const css = String.raw`
 .qview.free .qcombo,.qview.free .qper,.qview.free .qgen,.qview:not(.free) .qonly{display:none}
-.qview.free #qDb{cursor:pointer;user-select:none;padding:4px 12px}
-.qrun{width:38px;height:32px;padding:0;justify-content:center;font-size:13px}
-.CodeMirror-linenumber{color:var(--dim);padding:0 8px 0 10px}.CodeMirror-gutters{background:var(--editor,#1e1f22);border-right:1px solid var(--border)}
+.qview.free #qDb{display:none}
+.qdbs{display:flex;height:28px;border:1px solid var(--border2);border-radius:6px;overflow:hidden}
+.qdbs button{min-width:44px;border:0;background:transparent;color:var(--muted);font-size:12px;cursor:pointer}
+.qdbs button+button{border-left:1px solid var(--border2)}
+.qdbs button.on{background:var(--sel);color:var(--bright);font-weight:600}
+.qtools{display:flex;gap:2px}
+.qtool{display:grid;place-items:center;width:30px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer}
+.qtool svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.qtool:hover{background:var(--hover);color:var(--bright)}.qtool.on{background:var(--sel);color:var(--soft)}
+.q-link{text-decoration:underline;color:var(--accent)!important;cursor:pointer}
+.CodeMirror-linenumber{color:var(--dim);padding:0 8px 0 10px;cursor:pointer}.CodeMirror-gutters{background:var(--editor,#1e1f22);border-right:1px solid var(--border)}
 .CodeMirror-activeline-background{background:rgba(127,127,127,.09)}
 .CodeMirror-focused .CodeMirror-matchingbracket{color:var(--bright)!important;background:rgba(79,141,247,.35)}
 .CodeMirror-dialog{background:var(--elev);color:var(--bright);border-color:var(--border2);padding:6px 12px;z-index:15}
@@ -16,7 +24,9 @@ const css = String.raw`
 `;
 
 const script = String.raw`
-let qFree=false,qFreeDb='app',qFreeDoc=null,qFormDoc=null,qSaveTimer=0,qHintTimer=0,qFmtSeq=0,qFmt=null,qObjIndex=null,qObjSource=null;
+let qFree=false,qFreeDb='app',qFreeDoc=null,qFormDoc=null,qHintTimer=0,qFmtSeq=0,qFmt=null,qObjIndex=null,qObjSource=null,qLink=null,qWrap=!!settings.wrap;
+const qAsking=new Set();
+const Q_LINK_KINDS={P:'proc',FN:'function',V:'view',TR:'trigger'};
 const qCols={};
 const Q_WORDS=('SELECT FROM WHERE AND OR NOT IN EXISTS LIKE BETWEEN IS NULL AS ON INNER LEFT RIGHT FULL OUTER CROSS APPLY JOIN GROUP ORDER BY HAVING DISTINCT TOP UNION ALL INSERT INTO VALUES UPDATE SET DELETE TRUNCATE TABLE CREATE ALTER DROP PROCEDURE FUNCTION VIEW INDEX TRIGGER DECLARE BEGIN END IF ELSE WHILE CASE WHEN THEN EXEC RETURN PRINT TRAN COMMIT ROLLBACK TRY CATCH RAISERROR WITH OVER PARTITION ASC DESC NOLOCK OUTPUT INT BIT NUMERIC DECIMAL CHAR VARCHAR NCHAR NVARCHAR DATETIME SMALLDATETIME').split(' ');
 const Q_FUNCS=('COUNT SUM MIN MAX AVG ISNULL COALESCE NULLIF CAST CONVERT LEN DATALENGTH LEFT RIGHT SUBSTRING CHARINDEX PATINDEX REPLACE STUFF LTRIM RTRIM UPPER LOWER REPLICATE REVERSE ROUND FLOOR CEILING ABS GETDATE DATEADD DATEDIFF DATEPART DATENAME YEAR MONTH DAY ROW_NUMBER RANK DENSE_RANK OBJECT_ID OBJECT_NAME SCOPE_IDENTITY NEWID').split(' ');
@@ -132,11 +142,6 @@ function freeInput(change){
   clearTimeout(qHintTimer);
   qHintTimer=setTimeout(()=>{if(qFree&&!qCm.state.completionActive)freeHint(false)},90);
 }
-function freeSave(now){
-  clearTimeout(qSaveTimer);
-  const save=()=>{if(qFreeDoc)post('freeSave',{text:qFreeDoc.getValue(),db:qFreeDb})};
-  if(now)save();else qSaveTimer=setTimeout(save,800);
-}
 function freeFormat(){
   const sel=qCm.somethingSelected(),text=sel?qCm.getSelection():qCm.getValue();
   if(!text.trim())return;
@@ -157,7 +162,13 @@ function freeCase(){
   const up=s.some(x=>x!==x.toUpperCase());
   qCm.replaceSelections(s.map(x=>up?x.toUpperCase():x.toLowerCase()),'around');
 }
+function drawWrap(){$('qWrap').classList.toggle('on',qWrap);$('qWrap').setAttribute('aria-pressed',qWrap)}
+function toggleWrap(){
+  qWrap=!qWrap;qCm.setOption('lineWrapping',qWrap);drawWrap();
+  post('setting',{key:'wrap',value:qWrap});
+}
 const freeKeys={
+  'Alt-Z':toggleWrap,
   'Ctrl-Space':()=>freeHint(true),'Ctrl-/':cm=>cm.toggleComment({lineComment:'--'}),
   'Ctrl-F':'findPersistent','Ctrl-H':'replace','Ctrl-G':'jumpToLine','Shift-Alt-F':freeFormat,'Shift-Ctrl-U':freeCase,
   Tab:cm=>cm.somethingSelected()?cm.indentSelection('add'):cm.replaceSelection(' '.repeat(cm.getOption('indentUnit')-cm.getCursor().ch%cm.getOption('indentUnit')),'end'),
@@ -170,30 +181,107 @@ function setFree(on){
   qCm.closeHint();
   document.querySelector('.qview').classList.toggle('free',on);
   if(on){
-    if(!qFreeDoc){qFreeDoc=CodeMirror.Doc('','text/x-mssql');qFreeDb=qInfo.db||'app';post('freeLoad')}
+    if(!qFreeDoc){qFreeDoc=CodeMirror.Doc('','text/x-mssql');qFreeDb=qInfo.db||'app'}
     qFormDoc=qCm.swapDoc(qFreeDoc);
-    if(!objects)loadObjects();
-  }else{freeSave(true);qCm.swapDoc(qFormDoc)}
+  }else qCm.swapDoc(qFormDoc);
   qCm.operation(()=>{
-    const options={lineNumbers:on,lineWrapping:!on,indentUnit:4,indentWithTabs:false,matchBrackets:on,autoCloseBrackets:on,styleActiveLine:on,extraKeys:on?freeKeys:{'Ctrl-Space':columnHint}};
+    const options={lineNumbers:on,lineWrapping:on?qWrap:true,indentUnit:4,indentWithTabs:false,matchBrackets:on,autoCloseBrackets:on,styleActiveLine:on,extraKeys:on?freeKeys:{'Ctrl-Space':columnHint}};
     Object.keys(options).forEach(k=>qCm.setOption(k,options[k]));
   });
   $('qRun').disabled=false;
   drawQuery();qCm.refresh();qCm.focus();
 }
 function drawFree(){
-  $('qDb').classList.remove('hide');$('qDb').textContent=qFreeDb==='sys'?'SYS':'APP';
-  $('qDb').title='Bấm để đổi App / Sys';$('qNote').textContent='';$('qRun').disabled=false;
+  [...$('qDbs').children].forEach(b=>b.classList.toggle('on',b.dataset.db===qFreeDb));
+  $('qNote').textContent='';$('qRun').disabled=false;
 }
-function onFreeText(msg){
-  if(!msg.text||!qFreeDoc||qFreeDoc.lineCount()>1||qFreeDoc.getLine(0))return;
-  qFreeDoc.setValue(msg.text);qFreeDoc.clearHistory();
-  qFreeDb=msg.db==='sys'?'sys':'app';
-  if(qFree){drawFree();qCm.setCursor(qCm.lineCount(),0)}
+function setFreeDb(db){qFreeDb=db==='sys'?'sys':'app';qObjSource=null;if(qFree)drawFree()}
+// đưa script của object lên đầu editor tự do, code đang có đẩy xuống sau GO
+function qPrepend(text,db){
+  setMode('query');setFree(true);
+  if(db!==qFreeDb&&qCm.getValue().trim())toast('Đã chuyển sang database '+(db==='sys'?'Sys':'App'));
+  setFreeDb(db);
+  let block=text.replace(/\r\n?/g,'\n').replace(/\s+$/,'');
+  if(!/\nGO$/i.test(block))block+='\nGO';
+  const empty=qCm.lineCount()===1&&!qCm.getLine(0).trim();
+  qCm.replaceRange(block+(empty?'\n':'\n\n'),{line:0,ch:0},empty?{line:0,ch:qCm.getLine(0).length}:undefined);
+  qCm.setCursor(0,0);qCm.scrollTo(0,0);qCm.focus();
+}
+function askScript(name,db,kind){
+  const key=db+'.'+name;
+  if(qAsking.has(key))return;
+  qAsking.add(key);$('state').textContent='Đang lấy '+name+'…';
+  post('queryScript',{name,db,kind});
+}
+function onQueryScript(msg){
+  qAsking.delete(msg.db+'.'+msg.name);$('state').textContent='';
+  if(msg.error)return toast('Không lấy được '+msg.name+': '+msg.error);
+  qPrepend(msg.text,msg.db);
+}
+// Ctrl+rê chuột gạch chân tên proc / function / view / trigger, Ctrl+Click đưa script lên đầu
+function objectAt(e){
+  const pos=qCm.coordsChar({left:e.clientX,top:e.clientY},'window'),line=qCm.getLine(pos.line);
+  const re=/[\w$#@]+/g;
+  let m;
+  while((m=re.exec(line))){
+    if(pos.ch<m.index||pos.ch>m.index+m[0].length)continue;
+    const o=qIndex().get(m[0].toLowerCase());
+    return o&&Q_LINK_KINDS[o[1]]?{o,from:{line:pos.line,ch:m.index},to:{line:pos.line,ch:m.index+m[0].length}}:null;
+  }
+  return null;
+}
+function clearLink(){if(qLink){qLink.clear();qLink=null}}
+function initLinks(){
+  if(!objects)loadObjects();
+  const box=qCm.getWrapperElement();
+  box.addEventListener('mousemove',e=>{
+    const hit=e.ctrlKey||e.metaKey?objectAt(e):null;
+    clearLink();
+    if(hit)qLink=qCm.markText(hit.from,hit.to,{className:'q-link',title:'Ctrl+Click: đưa '+Q_LINK_KINDS[hit.o[1]]+' '+hit.o[0]+' lên đầu'});
+  });
+  box.addEventListener('mouseleave',clearLink);
+  document.addEventListener('keyup',e=>{if(e.key==='Control'||e.key==='Meta')clearLink()});
+  qCm.on('mousedown',(cm,e)=>{
+    const hit=e.button===0&&(e.ctrlKey||e.metaKey)?objectAt(e):null;
+    if(!hit)return;
+    e.preventDefault();clearLink();
+    askScript(hit.o[0],hit.o[2],hit.o[1]);
+  });
+}
+// click hoặc kéo trên cột số dòng để tô trọn các dòng tương ứng
+function selectLines(cm,from_line,to_line){
+  const last=cm.lastLine(),a=Math.max(0,Math.min(last,from_line)),b=Math.max(0,Math.min(last,to_line));
+  const end=line=>line<last?{line:line+1,ch:0}:{line,ch:cm.getLine(line).length};
+  const anchor=b>=a?{line:a,ch:0}:end(a),head=b>=a?end(b):{line:b,ch:0};
+  cm.setSelection(anchor,head,{scroll:true});
+}
+function initGutterSelect(){
+  qCm.on('gutterClick',(cm,line,gutter,e)=>{
+    if(e.type!=='mousedown'||e.button!==0||gutter!=='CodeMirror-linenumbers')return;
+    cm.focus();
+    const cur_anchor=cm.getCursor('anchor'),cur_head=cm.getCursor('head');
+    const anchor_line=e.shiftKey?(cur_anchor.ch===0&&cur_anchor.line>cur_head.line?cur_anchor.line-1:cur_anchor.line):line;
+    selectLines(cm,anchor_line,line);
+    const on_move=ev=>{
+      if(!(ev.buttons&1))return on_up();
+      selectLines(cm,anchor_line,cm.lineAtHeight(ev.clientY,'window'));
+    };
+    const on_up=()=>{
+      window.removeEventListener('mousemove',on_move);
+      window.removeEventListener('mouseup',on_up);
+      window.removeEventListener('blur',on_up);
+    };
+    window.addEventListener('mousemove',on_move);
+    window.addEventListener('mouseup',on_up);
+    window.addEventListener('blur',on_up);
+  });
 }
 $('qFree').onchange=e=>setFree(e.target.checked);
-$('qDb').onclick=()=>{if(!qFree)return;qFreeDb=qFreeDb==='app'?'sys':'app';qObjSource=null;drawFree();freeSave();qCm.focus()};
+$('qDbs').onclick=e=>{const b=e.target.closest('button');if(!b)return;setFreeDb(b.dataset.db);qCm.focus()};
 $('qFormat').onclick=()=>{freeFormat();qCm.focus()};
+drawWrap();
+$('qWrap').onclick=()=>{toggleWrap();qCm.focus()};
+$('qClear').onclick=()=>{qCm.setValue('');qCm.focus()};
 `;
 
 module.exports = { css, script };

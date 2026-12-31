@@ -26,9 +26,12 @@ const TreeFileProviderDynamic = require("./TreeFile/TreeFileProviderDynamic");
 const { registerDirtyFileDecorations } = require("./TreeFile/DirtyFileDecoration");
 const ContextMenuHandler = require("./TreeFile/ContextMenu");
 const { registerUpdatePackage } = require("./UpdatePackage");
+const { registerProfiler } = require("./Profiler");
 const { registerAddProject } = require("./TreeFile/AddProject");
 const { registerSourceSearch } = require("./SourceSearch");
 const { registerHandleMenu } = require("./HandleMenu");
+const { registerMailWatcher } = require("./Mail/MailWatcher");
+const { registerProjectEditor } = require("./ProjectEditor");
 const CheckLegacyMessage = require("./CheckLegacy/CheckLagacyMessage");
 const CompleteCodeMobile = require("./CompleteCodeWithDB/Mobile/CompleteCodeMobile");
 const CustomDefinition = require("./Definition/CustomDefinition");
@@ -212,6 +215,9 @@ async function activate(context) {
     registerUpdatePackage(context);
     registerAddProject(context);
     registerHandleMenu(context);
+    registerMailWatcher(context);
+    registerProjectEditor(context);
+    registerProfiler(context);
     registerSourceSearch(context);
     // Enđ trê 
     const config = vscode.workspace.getConfiguration('fbo-autocomplete');
@@ -696,6 +702,14 @@ async function deactivate() {
         }
     } catch (e) {
         console.error('Error disposing ProjectMappingHelper:', e);
+    }
+    try {
+        const UpdateSqlService = require('./UpdatePackage/UpdateSqlService');
+        if (UpdateSqlService && typeof UpdateSqlService.closeAllPools === 'function') {
+            await UpdateSqlService.closeAllPools();
+        }
+    } catch (e) {
+        console.error('Error closing UpdateSqlService pools:', e);
     }
 }
 

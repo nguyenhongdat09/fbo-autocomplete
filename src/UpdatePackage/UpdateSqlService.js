@@ -11,6 +11,11 @@ function buildPoolConfig(conn) {
         database: conn.database,
         connectionTimeout: 30000,
         requestTimeout: 60000,
+        pool: {
+            max: 4,
+            min: 0,
+            idleTimeoutMillis: 120000
+        },
         options: {
             encrypt: false,
             trustServerCertificate: true,
@@ -18,6 +23,64 @@ function buildPoolConfig(conn) {
             appName: "vscode-fbo-update"
         }
     };
+}
+
+/** @type {Map<string, Promise<sql.ConnectionPool>>} */
+const pool_cache = new Map();
+
+const CONN_ERROR_CODES = new Set(["ECONNCLOSED", "ESOCKET", "ENOTOPEN", "ECONNRESET", "ETIMEOUT", "ELOGIN"]);
+
+function buildPoolKey(conn) {
+    return [
+        String(conn.server || "").trim().toLowerCase(),
+        String(conn.database || "").trim().toLowerCase(),
+        String(conn.user || "").trim().toLowerCase(),
+        String(conn.password || "")
+    ].join("|");
+}
+
+function evictPool(pool_key, expected_promise) {
+    if (expected_promise && pool_cache.get(pool_key) !== expected_promise) return;
+    const cached = pool_cache.get(pool_key);
+    pool_cache.delete(pool_key);
+    if (!cached) return;
+    cached.then(pool => pool.close().catch(() => {})).catch(() => {});
+}
+
+async function getCachedPool(conn) {
+    const pool_key = buildPoolKey(conn);
+    const existing = pool_cache.get(pool_key);
+    if (existing) {
+        const pool = await existing;
+        if (pool && pool.connected) return { pool, pool_key, pool_promise: existing };
+        evictPool(pool_key, existing);
+    }
+
+    const pool = new sql.ConnectionPool(buildPoolConfig(conn));
+    const pool_promise = pool.connect().then(() => {
+        pool.on("error", () => {
+            evictPool(pool_key, pool_promise);
+        });
+        return pool;
+    }).catch(err => {
+        if (pool_cache.get(pool_key) === pool_promise) {
+            pool_cache.delete(pool_key);
+        }
+        pool.close().catch(() => {});
+        throw err;
+    });
+
+    pool_cache.set(pool_key, pool_promise);
+    const connected_pool = await pool_promise;
+    return { pool: connected_pool, pool_key, pool_promise };
+}
+
+async function closeAllPools() {
+    const entries = Array.from(pool_cache.entries());
+    pool_cache.clear();
+    await Promise.all(entries.map(([, pool_promise]) =>
+        pool_promise.then(pool => pool.close().catch(() => {})).catch(() => {})
+    ));
 }
 
 /**
@@ -43,12 +106,14 @@ async function withPool(conn, fn) {
     if (!conn || !conn.server || !conn.database) {
         throw new Error("Thiếu thông tin kết nối SQL Server trong Web.config.");
     }
-    const pool = new sql.ConnectionPool(buildPoolConfig(conn));
-    await pool.connect();
+    const { pool, pool_key, pool_promise } = await getCachedPool(conn);
     try {
         return await fn(pool);
-    } finally {
-        try { await pool.close(); } catch { /* ignore */ }
+    } catch (err) {
+        if (!pool.connected || (err && CONN_ERROR_CODES.has(err.code))) {
+            evictPool(pool_key, pool_promise);
+        }
+        throw err;
     }
 }
 
@@ -310,6 +375,7 @@ async function generateInsertScriptFromSelect(conn, selectSql) {
 
 module.exports = {
     withPool,
+    closeAllPools,
     loadProjectDbConnections,
     listSqlObjects,
     getObjectDefinition,

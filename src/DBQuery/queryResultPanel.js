@@ -129,7 +129,6 @@ class QueryResultPanel {
 
     show(queryResults) {
         console.log('QueryResultPanel.show() called');
-        console.log('Query results:', queryResults);
 
         const tk = vscode.ColorThemeKind;
         const kind = vscode.window.activeColorTheme.kind;

@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const archiver = require("archiver");
 const { getObjectDefinition, getTableCreateScript, generateInsertScriptFromSelect } = require("./UpdateSqlService");
 const { saveUpdFile } = require("./UpdateFilesService");
 
@@ -232,7 +233,35 @@ async function createUpdatePackage(req) {
     };
 }
 
+/**
+ * Nén thư mục update thành <thư mục>.zip nằm cạnh nó, trong zip giữ nguyên tên thư mục.
+ * @returns {Promise<string>} đường dẫn file zip
+ */
+async function zipUpdateFolder(folder) {
+    const zipPath = `${folder}.zip`;
+    const temp = `${zipPath}.tmp`;
+    try {
+        await new Promise((resolve, reject) => {
+            const output = fs.createWriteStream(temp);
+            const archive = archiver("zip", { zlib: { level: 9 } });
+            output.on("close", resolve);
+            output.on("error", reject);
+            // file đọc không được cũng coi là lỗi, tránh gửi đi bản zip thiếu
+            archive.on("warning", reject);
+            archive.on("error", reject);
+            archive.pipe(output);
+            archive.directory(folder, path.basename(folder));
+            archive.finalize();
+        });
+        await fs.promises.rename(temp, zipPath);
+    } finally {
+        await fs.promises.rm(temp, { force: true });
+    }
+    return zipPath;
+}
+
 module.exports = {
+    zipUpdateFolder,
     buildOutputFolderName,
     buildDeclareSql,
     createUpdatePackage

@@ -1,9 +1,5 @@
-const vscode = require("vscode");
-const fs = require("fs");
 const { listSqlObjects, getObjectDefinition, withPool } = require("../UpdatePackage/UpdateSqlService");
 const TABLE_SCHEMA_SQL = require("./tableSchema");
-const { createSqlTempFile, resolveSqlTempFolder } = require("../Utils/sqlTempFile");
-const SqlObjectLinkProvider = require("../DBQuery/SqlObjectLinkProvider");
 const PeekSql = require("../DBQuery/PeekSql");
 
 const KINDS = { "Tables": "U", "Stored Procedures": "P", "Functions": "FN", "Views": "V", "Triggers": "TR" };
@@ -31,25 +27,10 @@ async function objectScript(conn, name, type) {
     return text;
 }
 
-/** Đưa script ra file .sql temp như New SQL Temp; proc/view/function đổi CREATE thành ALTER. */
-async function editObject({ context, conn, db, name, type, groupLabel, root }) {
-    const folder = resolveSqlTempFolder(vscode.workspace.getConfiguration("fbo-autocomplete").get("sqlTempFolder"));
-    if (!folder || !fs.existsSync(folder)) {
-        throw new Error("Kiểm tra cấu hình 'fbo-autocomplete.sqlTempFolder' (thư mục tạo file .sql).");
-    }
+/** Script để sửa: proc/view/function/trigger đổi CREATE thành ALTER. */
+async function editableScript(conn, name, type) {
     const script = await objectScript(conn, name, type);
-    const content = type === "U" ? script : new PeekSql()._transformDefinitionForAlter(type, script);
-    const { filePath } = createSqlTempFile(folder, name, content);
-    await SqlObjectLinkProvider.recordSource(context, filePath, {
-        object_name: name,
-        group_label: groupLabel,
-        db_type: db,
-        server: conn.server || "",
-        database: conn.database || "",
-        project_path: root
-    });
-    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
-    await vscode.window.showTextDocument(doc, { preview: false });
+    return type === "U" ? script : new PeekSql()._transformDefinitionForAlter(type, script);
 }
 
-module.exports = { listObjects, objectScript, editObject };
+module.exports = { listObjects, objectScript, editableScript };

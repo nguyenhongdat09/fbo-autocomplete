@@ -138,6 +138,9 @@ function getUpdateWebviewHtml() {
   .btn-danger-subtle { background: transparent; border-color: var(--border-strong); color: var(--text-muted); }
   .btn-danger-subtle:hover { border-color: rgba(239, 68, 68, 0.55); background: rgba(239, 68, 68, 0.12); color: var(--red); }
   .btn-sm { height: 24px; padding: 0 8px; font-size: 11.5px; }
+  .upd-actions { display: flex; align-items: center; gap: 4px; }
+  .upd-output { display: inline-flex; gap: 4px; margin-right: 6px; padding-right: 6px; border-right: 1px solid var(--border-strong); }
+  .upd-output[hidden] { display: none; }
   .btn-icon {
     width: 28px; height: 28px; border-radius: 6px; border: 1px solid transparent; background: transparent;
     color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
@@ -721,15 +724,15 @@ function getUpdateWebviewHtml() {
             <button class="btn btn-sm btn-ghost" onclick="document.getElementById('pathDrawer').classList.toggle('open')">Đường dẫn ▾</button>
           </div>
 
-          <div style="display:flex;align-items:center;gap:6px;">
-            <div style="margin-left:auto;display:flex;gap:6px;">
-              <button class="btn-icon btn-danger-subtle" style="width:24px;height:24px;border-style:solid;border-width:1px;" title="Xóa thư mục update tương ứng nếu lỡ tạo nhầm" onclick="deleteOutputFolderNow()">
-                <svg class="ico ico-xs" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
-              </button>
-              <button class="btn btn-sm" onclick="vscode.postMessage({ type: 'browseLoadUpd' })">Load .upd</button>
-              <button class="btn btn-sm" onclick="saveUpdNow()">Save .upd</button>
-              <button class="btn btn-primary" id="btnCreateUpdate" onclick="createUpdateNow()">Create Update</button>
-            </div>
+          <div class="upd-actions">
+            <button class="btn-icon" title="Mở file .upd" aria-label="Mở file .upd" onclick="vscode.postMessage({ type: 'browseLoadUpd' })"><svg class="ico" viewBox="0 0 24 24"><path d="M3 19V6a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v2"/><path d="M3 19l3-9h16l-3 9z"/></svg></button>
+            <button class="btn-icon" title="Lưu file .upd" aria-label="Lưu file .upd" onclick="saveUpdNow()"><svg class="ico" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></svg></button>
+            <span style="flex:1"></span>
+            <span class="upd-output" id="updOutputActions" hidden>
+              <button class="btn-icon" id="btnZipUpdate" title="Nén thành .zip và mở nơi chứa file" aria-label="Nén thành .zip" onclick="zipOutputFolderNow()"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></svg></button>
+              <button class="btn-icon btn-danger-subtle" style="border-color:transparent" title="Xóa thư mục update vừa tạo" aria-label="Xóa thư mục update" onclick="deleteOutputFolderNow()"><svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
+            </span>
+            <button class="btn btn-primary" id="btnCreateUpdate" onclick="createUpdateNow()">Create Update</button>
           </div>
         </div>
       </div>
@@ -1126,9 +1129,8 @@ window.addEventListener('message', event => {
     });
     rebuildFromSelectedUpds(true);
   } else if (msg.type === 'bulkPasteResolved') {
-    const bpBtn = document.getElementById('btnApplyBulkPaste');
-    if (bpBtn) { bpBtn.disabled = false; bpBtn.textContent = 'Thêm vào gói'; }
-    const { matched, notFound } = msg.payload;
+    resetBulkPasteBtn();
+    const { matched, notFound, timedOut, error } = msg.payload || {};
     let added = 0;
     (matched || []).forEach(it => {
       if (!cart.some(c => c.kind === it.kind && c.label.toLowerCase() === it.label.toLowerCase())) {
@@ -1137,9 +1139,20 @@ window.addEventListener('message', event => {
       }
     });
     renderCart();
+    const bpInput = document.getElementById('bulkPasteInput');
+    if (bpInput) bpInput.value = '';
     closeModal('modalBulkPaste');
-    const warn = notFound && notFound.length ? ' (' + notFound.length + ' mục không tìm thấy)' : '';
-    showToast('Đã thêm ' + added + ' mục từ danh sách dán' + warn);
+    if (error) {
+      showToast('Lỗi xử lý danh sách dán: ' + error);
+    } else {
+      let warn = '';
+      if (notFound && notFound.length) {
+        const preview = notFound.length <= 3 ? ': ' + notFound.join(', ') : '';
+        warn = ' (' + notFound.length + ' mục không tìm thấy' + preview + ')';
+      }
+      if (timedOut) warn += ' [quá thời gian quét]';
+      showToast('Đã thêm ' + added + ' mục từ danh sách dán' + warn);
+    }
   } else if (msg.type === 'dataQueryResult') {
     const p = msg.payload;
     if (!p.ok) {
@@ -1167,15 +1180,37 @@ window.addEventListener('message', event => {
     renderDdlPreview();
     showToast('Đã tải ' + ddlTableColumns.length + ' cột của bảng ' + p.tableName);
   } else if (msg.type === 'updSaved') {
-    document.getElementById('inpUpdFile').value = msg.payload.updFilePath || '';
-    if (msg.payload.renamedFrom) applyUpdRename(msg.payload.renamedFrom, msg.payload.updFilePath);
-    showToast('Đã lưu .upd: ' + (msg.payload.updFilePath || '').split('\\\\').pop());
+    const savedPath = msg.payload.updFilePath || '';
+    document.getElementById('inpUpdFile').value = savedPath;
+    if (msg.payload.renamedFrom) {
+      applyUpdRename(msg.payload.renamedFrom, savedPath);
+    } else if (savedPath) {
+      const memo = document.getElementById('updMemo').value.trim();
+      const name = savedPath.slice(Math.max(savedPath.lastIndexOf('/'), savedPath.lastIndexOf(String.fromCharCode(92))) + 1);
+      const yc = memo || name.replace(/\\.upd$/i, '');
+      cart = cart.map(c => ({ ...c, sourceUpd: yc }));
+      manualCustomSql = { App: '', Sys: '' };
+      loadedUpdCache.set(savedPath, { name, fullPath: savedPath, yc, items: cart, appSql: customSql.App, sysSql: customSql.Sys });
+      selectedUpdFiles = [{ name, fullPath: savedPath }];
+      const badge = document.getElementById('activeUpdBadge');
+      if (badge) { badge.textContent = yc; badge.title = name; }
+      renderHistoryList();
+      renderCart();
+    }
+    showToast('Đã lưu .upd: ' + savedPath.split('\\\\').pop());
+  } else if (msg.type === 'outputFolderState') {
+    // bỏ câu trả lời cũ khi ô yêu cầu đã đổi
+    if (msg.payload.memo === document.getElementById('updMemo').value.trim()) document.getElementById('updOutputActions').hidden = !msg.payload.exists;
+  } else if (msg.type === 'zipDone') {
+    document.getElementById('btnZipUpdate').disabled = false;
+    showToast(msg.payload.message);
   } else if (msg.type === 'createUpdateDone') {
     const btn = document.getElementById('btnCreateUpdate');
     btn.disabled = false;
     btn.textContent = 'Create Update';
     if (msg.payload.ok) {
       lastOutputFolder = msg.payload.outputFolder || '';
+      checkOutputFolder();
       showToast('Đã tạo Update & copy đường dẫn: ' + lastOutputFolder.split('\\\\').pop());
     } else {
       showToast('Lỗi Create Update: ' + msg.payload.error);
@@ -1191,6 +1226,7 @@ window.addEventListener('message', event => {
     closeSourcePathDropdown();
   } else if (msg.type === 'outputFolderDeleted') {
     lastOutputFolder = '';
+    checkOutputFolder();
     showToast('Đã xóa thư mục: ' + (msg.payload.folderName || ''));
   } else if (msg.type === 'updsDeleted') {
     const delSet = new Set((msg.payload.deletedPaths || []).map(p => p.toLowerCase()));
@@ -1568,19 +1604,7 @@ function refreshAllNow() {
   const p = getCurrentFilterParams();
   vscode.postMessage({ type: 'refreshAll', includeMenus: omniScope === 'menu' || menusLoaded, ...p });
 }
-// gói đang soạn dở thì phải bấm lần hai mới xóa
-let clearTimer = null;
 function clearForNewRequest() {
-  const btn = document.getElementById('btnClearAll');
-  const label = document.getElementById('clearLabel');
-  const dirty = cart.length || customSql.App || customSql.Sys;
-  if (dirty && !btn.classList.contains('confirm')) {
-    btn.classList.add('confirm');
-    label.textContent = 'Bấm lần nữa để xóa';
-    clearTimer = setTimeout(() => { btn.classList.remove('confirm'); label.textContent = 'Clear'; }, 3000);
-    return;
-  }
-  clearTimeout(clearTimer);
   vscode.postMessage({ type: 'resetPanel' });
 }
 function loadSourcesNow(wantFiles, wantSql, force = false) {
@@ -2555,7 +2579,19 @@ function getTodayYmd() {
   const pad = n => String(n).padStart(2, '0');
   return '' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
 }
+// nút Zip / Xóa chỉ hiện khi thư mục update của yêu cầu đang nhập đã tồn tại
+let outputCheckTimer = null;
+function checkOutputFolder() {
+  clearTimeout(outputCheckTimer);
+  outputCheckTimer = setTimeout(() => vscode.postMessage({
+    type: 'checkOutputFolder',
+    saveToDir: document.getElementById('inpSaveToDir').value.trim(),
+    memo: document.getElementById('updMemo').value.trim()
+  }), 300);
+}
 function updateOutputPreview() {
+  document.getElementById('updOutputActions').hidden = true;
+  checkOutputFolder();
   const memo = (document.getElementById('updMemo')?.value || '').trim();
   const code = (projectInfo && projectInfo.maDaUpdate) || document.getElementById('activeProjectCode').textContent || 'UPDATE';
   const dept = (projectInfo && projectInfo.currDept) || 'FSD';
@@ -2581,6 +2617,16 @@ function updateOutputPreview() {
 function openCurrentOutputFolder() {
   const saveTo = (document.getElementById('inpSaveToDir')?.value || '').trim();
   vscode.postMessage({ type: 'openFolder', path: lastOutputFolder || saveTo });
+}
+
+function zipOutputFolderNow() {
+  document.getElementById('btnZipUpdate').disabled = true;
+  showToast('Đang nén...');
+  vscode.postMessage({
+    type: 'zipOutputFolder',
+    saveToDir: document.getElementById('inpSaveToDir').value.trim(),
+    memo: document.getElementById('updMemo').value.trim()
+  });
 }
 
 function deleteOutputFolderNow() {
@@ -2639,12 +2685,28 @@ function createUpdateNow() {
 }
 
 // === MODALS ===
-function openBulkPasteModal() { document.getElementById('modalBulkPaste').classList.add('open'); document.getElementById('bulkPasteInput').focus(); }
+let bulkPasteTimer = null;
+function resetBulkPasteBtn() {
+  if (bulkPasteTimer) { clearTimeout(bulkPasteTimer); bulkPasteTimer = null; }
+  const bpBtn = document.getElementById('btnApplyBulkPaste');
+  if (bpBtn) { bpBtn.disabled = false; bpBtn.textContent = 'Thêm vào gói'; }
+}
+function openBulkPasteModal() {
+  resetBulkPasteBtn();
+  document.getElementById('modalBulkPaste').classList.add('open');
+  document.getElementById('bulkPasteInput').focus();
+}
 function applyBulkPaste() {
-  const rawText = document.getElementById('bulkPasteInput').value;
-  if (!rawText.trim()) { closeModal('modalBulkPaste'); return; }
+  const bpInput = document.getElementById('bulkPasteInput');
+  const rawText = bpInput ? bpInput.value : '';
+  if (!rawText.trim()) { if (bpInput) bpInput.value = ''; closeModal('modalBulkPaste'); return; }
   const bpBtn = document.getElementById('btnApplyBulkPaste');
   if (bpBtn) { bpBtn.disabled = true; bpBtn.innerHTML = '<span class="spinner"></span><span>Đang tìm...</span>'; }
+  if (bulkPasteTimer) clearTimeout(bulkPasteTimer);
+  bulkPasteTimer = setTimeout(() => {
+    resetBulkPasteBtn();
+    showToast('Quá thời gian tìm kiếm danh sách dán, vui lòng thử lại.');
+  }, 20000);
   vscode.postMessage({ type: 'resolveBulkPaste', rawText });
 }
 function openCustomSqlModal(role) {
@@ -2839,7 +2901,10 @@ function openMoreMenu(e) {
   m.classList.add('open');
 }
 function hideCtxMenus() { document.querySelectorAll('.ctx-menu').forEach(m => m.classList.remove('open')); }
-function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function closeModal(id) {
+  if (id === 'modalBulkPaste') resetBulkPasteBtn();
+  document.getElementById(id).classList.remove('open');
+}
 let toastTimer;
 function showToast(msg) {
   const t = document.getElementById('toast');

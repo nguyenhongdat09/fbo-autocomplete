@@ -42,8 +42,9 @@ const open = file => vscode.window.showTextDocument(vscode.Uri.file(file), { pre
  * Chép nhiều file vào group, hỏi đè và báo kết quả trên một màn duy nhất.
  * @param {string} groupRoot
  * @param {{src: string, dest: string}[]} files
+ * @param {{quick?: boolean}} [options] quick: không hỏi, giữ nguyên file đã có, chỉ báo kết quả
  */
-async function pasteWithReport(groupRoot, files) {
+async function pasteWithReport(groupRoot, files, options = {}) {
     const items = files.map(f => {
         const exists = fs.existsSync(f.dest);
         return {
@@ -65,7 +66,7 @@ async function pasteWithReport(groupRoot, files) {
 
     const panel = vscode.window.createWebviewPanel("fboPasteReport", `Chép source · ${path.basename(groupRoot)}`,
         vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
-    const needConfirm = items.some(i => i.exists);
+    const needConfirm = !options.quick && items.some(i => i.exists);
     let results = needConfirm ? null : items.map(copyOne);
 
     return new Promise(resolve => {
@@ -102,62 +103,80 @@ function getHtml() {
     return String.raw`<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><style>
 body{font:13px var(--vscode-font-family);color:var(--vscode-foreground);padding:0;margin:0}
-.top{position:sticky;top:0;display:flex;align-items:center;gap:8px;padding:10px 16px;background:var(--vscode-editor-background);border-bottom:1px solid var(--vscode-panel-border)}
-.top .sp{flex:1}
-button{font:inherit;border:0;border-radius:4px;padding:5px 14px;cursor:pointer;background:var(--vscode-button-background);color:var(--vscode-button-foreground)}
+.wrap{max-width:860px}
+.top{position:sticky;top:0;z-index:1;background:var(--vscode-editor-background);border-bottom:1px solid var(--vscode-panel-border,#333)}
+.top .wrap{display:flex;align-items:center;gap:8px;padding:10px 16px}
+.sum{flex:1}
+button{font:inherit;border:0;border-radius:2px;padding:4px 14px;cursor:pointer;background:var(--vscode-button-background);color:var(--vscode-button-foreground)}
 button.ghost{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground)}
 button:disabled{opacity:.5;cursor:default}
-label.all{display:flex;align-items:center;gap:6px;cursor:pointer}
-.row{display:flex;align-items:center;gap:10px;padding:4px 16px;white-space:nowrap}
+.head,.row{display:flex;align-items:center;gap:8px;padding:0 16px;height:22px;white-space:nowrap}
+.head{margin-top:12px;font-weight:600;height:26px}
+label{cursor:pointer}
 .row:hover{background:var(--vscode-list-hoverBackground)}
-.row input{margin:0}
-.name{font-family:var(--vscode-editor-font-family);cursor:pointer;overflow:hidden;text-overflow:ellipsis}
-.tag{font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid currentColor}
-.new{color:var(--vscode-gitDecoration-addedResourceForeground)}
-.over{color:var(--vscode-gitDecoration-modifiedResourceForeground)}
-.del,.error{color:var(--vscode-errorForeground)}
-.skip{opacity:.55}
-.msg{color:var(--vscode-errorForeground);font-size:12px}
+input{margin:0;width:13px;height:13px;flex:none}
+.name{cursor:pointer}
+.name:hover{text-decoration:underline}
+.dir{flex:1;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--vscode-descriptionForeground,#888)}
+.note{font-size:12px;color:var(--vscode-descriptionForeground,#888)}
+.state{flex:none;width:80px;text-align:right;font-size:12px;color:var(--vscode-descriptionForeground,#888)}
+.over{color:var(--vscode-gitDecoration-modifiedResourceForeground,#e2c08d)}
+.new{color:var(--vscode-gitDecoration-untrackedResourceForeground,#73c991)}
+.error{color:var(--vscode-errorForeground,#f85149)}
 </style></head><body>
-<div class="top" id="top"></div><div id="list"></div>
+<div class="top"><div class="wrap" id="top"></div></div><div class="wrap" id="list"></div>
 <script>
 const vs=acquireVsCodeApi(),$=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const tag=(c,t)=>'<span class="tag '+c+'">'+t+'</span>';
-const STATE={new:'Đã chép',over:'Đã đè',skip:'Bỏ qua',error:'Lỗi'};
 const boxes=()=>[...document.querySelectorAll('.pick')];
-const name=(x,i)=>'<span class="name" data-i="'+i+'" title="'+esc(x.dest)+'">'+esc(x.rel)+'</span>';
-function count(){
-  const b=boxes(),n=b.filter(c=>c.checked).length,ex=b.filter(c=>c.dataset.ex);
+// thư mục hiển thị bỏ phần App_Data\Controllers cho gọn
+const split=rel=>{const i=Math.max(rel.lastIndexOf('\\'),rel.lastIndexOf('/'));
+  return [rel.slice(0,i+1).replace(/^App_Data[\\/](Controllers[\\/])?/i,'').replace(/[\\/]$/,''),rel.slice(i+1)]};
+const line=(x,i,cls)=>{const [dir,file]=split(x.rel);
+  return '<span class="name '+cls+'" data-i="'+i+'" title="'+esc(x.dest)+'">'+esc(file)+'</span><span class="dir">'+esc(dir)+'</span>'};
+const section=(title,list,row,box)=>list.length
+  ?'<label class="head">'+(box||'')+'<span>'+title+' ('+list.length+')</span></label>'+list.map(row).join(''):'';
+const pickRow=({x,i})=>'<label class="row"><input type="checkbox" class="pick" data-n="'+i+'"'+(x.exists?' data-ex="1"':'')+(x.selected?' checked':'')+'>'
+  +line(x,i,x.exists?'over':'')+(x.hasF?'<span class="note">xóa .f</span>':'')+'<span class="state"></span></label>';
+// cột bên phải đổi theo ô tick để thấy file nào sẽ bị đè
+function refresh(){
+  const b=boxes(),ex=b.filter(c=>c.dataset.ex),on=ex.filter(c=>c.checked).length,n=b.filter(c=>c.checked).length;
+  b.forEach(c=>{
+    const state=c.parentElement.querySelector('.state'),old=!!c.dataset.ex;
+    state.className='state'+(c.checked?(old?' over':' new'):'');
+    state.textContent=c.checked?(old?'Ghi đè':'Thêm mới'):(old?'Giữ nguyên':'Không chép');
+  });
   $('go').textContent='Chép '+n+' file';$('go').disabled=!n;
-  const on=ex.filter(c=>c.checked).length;
-  $('all').checked=on===ex.length;$('all').indeterminate=on>0&&on<ex.length;
+  const all=$('all');
+  if(all){all.checked=on===ex.length;all.indeterminate=on>0&&on<ex.length}
 }
-window.addEventListener('message',({data:m})=>{
-  if(m.type==='confirm'){
-    const ex=m.items.filter(x=>x.exists).length;
-    $('top').innerHTML='<label class="all"><input type="checkbox" id="all"> Đè tất cả '+ex+' file đã có</label><span class="sp"></span>'
-      +'<button class="ghost" id="no">Hủy</button><button id="go"></button>';
-    // file đã có lên đầu cho dễ chọn
-    $('list').innerHTML=m.items.map((x,i)=>({x,i})).sort((a,b)=>b.x.exists-a.x.exists).map(({x,i})=>
-      '<label class="row"><input type="checkbox" class="pick" data-n="'+i+'"'+(x.exists?' data-ex="1"':'')+(x.selected?' checked':'')+'>'
-      +name(x,i)+(x.exists?tag('over','Đã có'):tag('new','Mới'))+(x.hasF?tag('del','xóa .f'):'')+'</label>').join('');
-    $('all').onchange=()=>{boxes().forEach(c=>{if(c.dataset.ex)c.checked=$('all').checked});count()};
-    $('list').onchange=count;
-    $('no').onclick=()=>vs.postMessage({type:'cancel'});
-    $('go').onclick=()=>{$('go').disabled=true;vs.postMessage({type:'copy',picked:boxes().filter(c=>c.checked).map(c=>+c.dataset.n)})};
-    count();
-    return;
-  }
-  const n=s=>m.items.filter(x=>x.state===s).length,removed=m.items.filter(x=>x.removed).length;
-  $('top').innerHTML=Object.keys(STATE).filter(n).map(s=>'<span class="'+s+'">'+STATE[s]+' '+n(s)+'</span>').join('')
-    +(removed?'<span class="del">Đã xóa '+removed+' file .f</span>':'')
-    +'<span class="sp"></span><button class="ghost" id="no">Đóng</button>';
-  $('list').onchange=null;
-  $('list').innerHTML=m.items.map((x,i)=>'<div class="row'+(x.state==='skip'?' skip':'')+'">'+tag(x.state,STATE[x.state])+name(x,i)
-    +(x.removed?tag('del','đã xóa .f'):'')+(x.error?'<span class="msg">'+esc(x.error)+'</span>':'')+'</div>').join('');
+function confirmView(items){
+  const all=items.map((x,i)=>({x,i})),old=all.filter(e=>e.x.exists),fresh=all.filter(e=>!e.x.exists);
+  $('top').innerHTML='<span class="sum">'+old.length+' file đã có trong dự án, '+fresh.length+' file mới</span>'
+    +'<button class="ghost" id="no">Hủy</button><button id="go"></button>';
+  $('list').innerHTML=section('Đã có trong dự án',old,pickRow,'<input type="checkbox" id="all" title="Đè tất cả">')
+    +section('Chưa có',fresh,pickRow);
+  if($('all'))$('all').onchange=()=>{boxes().forEach(c=>{if(c.dataset.ex)c.checked=$('all').checked});refresh()};
+  $('list').onchange=refresh;
   $('no').onclick=()=>vs.postMessage({type:'cancel'});
-});
+  $('go').onclick=()=>{$('go').disabled=true;vs.postMessage({type:'copy',picked:boxes().filter(c=>c.checked).map(c=>+c.dataset.n)})};
+  refresh();
+}
+function resultView(items){
+  const all=items.map((x,i)=>({x,i})),removed=items.filter(x=>x.removed).length;
+  // file chép được nhưng không xóa được .f cũng đưa vào nhóm lỗi
+  const bad=all.filter(e=>e.x.error),of=s=>all.filter(e=>e.x.state===s&&!e.x.error);
+  const row=cls=>({x,i})=>'<div class="row">'+line(x,i,cls)+(x.error?'<span class="error">'+esc(x.error)+'</span>':'')
+    +(x.removed?'<span class="note">đã xóa .f</span>':'')+'</div>';
+  const sum=[[bad,'lỗi'],[of('over'),'đã đè'],[of('new'),'thêm mới'],[of('skip'),'giữ nguyên']]
+    .filter(([l])=>l.length).map(([l,t])=>l.length+' '+t).concat(removed?'xóa '+removed+' file .f':[]).join(', ');
+  $('top').innerHTML='<span class="sum">'+sum+'</span><button class="ghost" id="no">Đóng</button>';
+  $('list').onchange=null;
+  $('list').innerHTML=section('Lỗi',bad,row('error'))+section('Đã ghi đè',of('over'),row('over'))
+    +section('Thêm mới',of('new'),row('new'))+section('Giữ nguyên',of('skip'),row(''));
+  $('no').onclick=()=>vs.postMessage({type:'cancel'});
+}
+window.addEventListener('message',({data:m})=>m.type==='confirm'?confirmView(m.items):resultView(m.items));
 // bấm tên file để mở, không đổi trạng thái tick
 document.addEventListener('click',e=>{const t=e.target.closest('.name');if(t){e.preventDefault();vs.postMessage({type:'open',index:+t.dataset.i})}});
 vs.postMessage({type:'ready'});

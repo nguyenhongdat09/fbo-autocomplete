@@ -53,6 +53,12 @@
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "fbo-autocomplete.openMailInbox",
+          "when": "config.fbo-autocomplete.enableUpdatePackage"
+        }
+      ],
       "editor/context": [
         {
           "submenu": "fbo-autocomplete.fboSubmenu",
@@ -118,6 +124,11 @@
         }
       ],
       "editor/title": [
+        {
+          "command": "fbo-autocomplete.openQueryTab",
+          "when": "resourcePath in fbo-autocomplete.projectFiles && config.fbo-autocomplete.enableUpdatePackage",
+          "group": "navigation@99"
+        },
         {
           "command": "fbo-autocomplete.peekSql",
           "when": "resourceExtname == .xml || resourceExtname == .sql",
@@ -271,6 +282,11 @@
           "group": "inline@2"
         },
         {
+          "command": "fbo-autocomplete.openProfiler",
+          "when": "view == fbo_file && viewItem == group",
+          "group": "inline@4"
+        },
+        {
           "command": "fbo-autocomplete.openUpdatePackage",
           "when": "view == fbo_file && viewItem == group && config.fbo-autocomplete.enableUpdatePackage",
           "group": "inline@3"
@@ -299,6 +315,16 @@
         },
         {
           "command": "fbo-autocomplete.addProjectToTree",
+          "when": "view == fbo_file && config.fbo-autocomplete.enableUpdatePackage",
+          "group": "navigation@0"
+        },
+        {
+          "command": "fbo-autocomplete.openProjectEditor",
+          "when": "view == fbo_file && config.fbo-autocomplete.enableUpdatePackage",
+          "group": "navigation@0"
+        },
+        {
+          "command": "fbo-autocomplete.openMailInbox",
           "when": "view == fbo_file && config.fbo-autocomplete.enableUpdatePackage",
           "group": "navigation@0"
         },
@@ -590,6 +616,21 @@
           "type": "boolean",
           "default": false,
           "description": "Hiển thị nút Update Package trên từng nhóm dự án trong FBO Project (mặc định ẩn)."
+        },
+        "fbo-autocomplete.profilerExePath": {
+          "type": "string",
+          "default": "E:\\FSDStudio\\Plugin\\FSDProfiler.exe",
+          "description": "Đường dẫn file FSDProfiler.exe mở bằng nút Profiler trên group dự án."
+        },
+        "fbo-autocomplete.profilerUser": {
+          "type": "string",
+          "default": "profile",
+          "description": "User SQL Server dùng cho Profiler."
+        },
+        "fbo-autocomplete.profilerPassword": {
+          "type": "string",
+          "default": "fsd",
+          "description": "Mật khẩu của user Profiler."
         },
         "fbo-autocomplete.updateUser": {
           "type": "string",
@@ -951,9 +992,29 @@
         "icon": "$(add)"
       },
       {
+        "command": "fbo-autocomplete.openProjectEditor",
+        "title": "Sửa dự án",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "fbo-autocomplete.openQueryTab",
+        "title": "FBO: Query nhanh",
+        "icon": "$(database)"
+      },
+      {
+        "command": "fbo-autocomplete.openProfiler",
+        "title": "Profiler",
+        "icon": "$(pulse)"
+      },
+      {
         "command": "fbo-autocomplete.openHandleMenu",
         "title": "Handle Menu",
         "icon": "$(list-tree)"
+      },
+      {
+        "command": "fbo-autocomplete.openMailInbox",
+        "title": "FBO: Mở hộp thư đến & tải file đính kèm",
+        "icon": "$(mail)"
       },
       {
         "command": "fbo-autocomplete.openUpdatePackage",
@@ -1002,9 +1063,11 @@
     "@types/vscode": "^1.96.0",
     "@vscode/test-cli": "^0.0.10",
     "@vscode/test-electron": "^2.4.1",
+    "@vscode/vsce": "^3.9.2",
     "ag-grid-community": "^31.3.2",
     "babel-loader": "^9.2.1",
     "css-loader": "^7.1.4",
+    "esbuild": "^0.28.2",
     "eslint": "^9.16.0",
     "style-loader": "^4.0.0",
     "webpack": "^5.106.0",
@@ -1014,6 +1077,7 @@
     "@vscode/ripgrep": "^1.15.9",
     "@vscode/webview-ui-toolkit": "^1.4.0",
     "@xyflow/react": "12.11.3",
+    "archiver": "^5.3.2",
     "axios": "^1.7.9",
     "cli-table3": "^0.6.5",
     "crypto-js": "^4.2.0",
@@ -1024,8 +1088,10 @@
     "googletrans": "^1.0.21",
     "htm": "^3.1.1",
     "level-rocksdb": "^5.0.0",
+    "mailparser": "^3.15.17",
     "mssql": "^11.0.1",
     "node-machine-id": "^1.1.12",
+    "nodemailer": "^11.4.1",
     "preact": "^10.29.7",
     "preact-render-to-string": "^6.7.0",
     "react": "19.2.8",
